@@ -8,6 +8,7 @@ image:
   tag: latest
 
 deployment:
+  frontendBaseUrl: ""
   resources:
     requests:
       cpu: 50m
