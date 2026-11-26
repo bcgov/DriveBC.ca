@@ -52,6 +52,53 @@ class MockCameraRow:
         for key, value in kwargs.items():
             setattr(self, key, value)
 
+
+class TestEnvironmentSettings(SimpleTestCase):
+    def test_read_bool_setting_uses_default_when_unset(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertTrue(processor.read_bool_setting("SETTING", True))
+            self.assertFalse(processor.read_bool_setting("SETTING", False))
+
+    def test_read_bool_setting_accepts_case_and_whitespace(self):
+        with patch.dict(os.environ, {"SETTING": " TrUe "}, clear=True):
+            self.assertTrue(processor.read_bool_setting("SETTING", False))
+
+        with patch.dict(os.environ, {"SETTING": " FALSE "}, clear=True):
+            self.assertFalse(processor.read_bool_setting("SETTING", True))
+
+    def test_read_bool_setting_rejects_invalid_value(self):
+        with patch.dict(os.environ, {"SETTING": "yes"}, clear=True):
+            with self.assertRaisesRegex(
+                ValueError, "SETTING must be either 'true' or 'false'"
+            ):
+                processor.read_bool_setting("SETTING", True)
+
+    def test_read_positive_int_setting_returns_none_when_unset(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(processor.read_positive_int_setting("SETTING"))
+
+    def test_read_positive_int_setting_parses_positive_integer(self):
+        with patch.dict(os.environ, {"SETTING": "42"}, clear=True):
+            self.assertEqual(processor.read_positive_int_setting("SETTING"), 42)
+
+    def test_read_positive_int_setting_rejects_non_integer(self):
+        with patch.dict(os.environ, {"SETTING": "invalid"}, clear=True):
+            with self.assertRaisesRegex(
+                ValueError, "SETTING must be a positive integer"
+            ):
+                processor.read_positive_int_setting("SETTING")
+
+    def test_read_positive_int_setting_rejects_non_positive_integer(self):
+        for value in ("0", "-1"):
+            with self.subTest(value=value), patch.dict(
+                os.environ, {"SETTING": value}, clear=True
+            ):
+                with self.assertRaisesRegex(
+                    ValueError, "SETTING must be a positive integer"
+                ):
+                    processor.read_positive_int_setting("SETTING")
+
+
 class TestProcessCameraRows(TestCase):
     def test_process_camera_rows_with_valid_data(self):
         rows = [
@@ -267,7 +314,16 @@ class TestRabbitMQConsumer(TestCase):
         mock_channel.declare_queue.return_value = mock_queue
 
         async def run_test():
-            conn, queue = await setup_rabbitmq(os.getenv("RABBITMQ_URL_GOLD"), "GOLD")
+            with patch.dict(
+                os.environ,
+                {
+                    "RABBITMQ_QUEUE_NAME": "dev.consumer.drivebc.images",
+                    "RABBITMQ_QUEUE_NAME_OVERRIDE": "pr-123.consumer.drivebc.images",
+                },
+            ), patch.object(processor, "QUEUE_TTL_MS", 5400000):
+                conn, queue = await setup_rabbitmq(
+                    os.getenv("RABBITMQ_URL_GOLD"), "GOLD"
+                )
             return conn, queue
 
         conn, queue = asyncio.run(run_test())
@@ -275,6 +331,53 @@ class TestRabbitMQConsumer(TestCase):
         self.assertEqual(conn, mock_connection)
         self.assertEqual(queue, mock_queue)
         mock_connect.assert_called_once()
+        mock_channel.declare_queue.assert_awaited_once_with(
+            "pr-123.consumer.drivebc.images",
+            durable=True,
+            exclusive=False,
+            auto_delete=False,
+            arguments={
+                "x-max-length-bytes": processor.QUEUE_MAX_BYTES,
+                "x-queue-type": "quorum",
+                "x-expires": 5400000,
+            },
+        )
+
+    @patch("apps.consumer.processor.aio_pika.connect_robust")
+    def test_setup_rabbitmq_omits_expiry_and_uses_default_queue(self, mock_connect):
+        mock_connection = AsyncMock()
+        mock_channel = AsyncMock()
+        mock_queue = AsyncMock()
+        mock_connect.return_value = mock_connection
+        mock_connection.channel.return_value = mock_channel
+        mock_channel.declare_queue.return_value = mock_queue
+
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "RABBITMQ_QUEUE_NAME": "default.consumer.drivebc.images",
+                    "RABBITMQ_QUEUE_NAME_OVERRIDE": "",
+                },
+            ),
+            patch.object(processor, "QUEUE_TTL_MS", None),
+        ):
+            connection, queue = asyncio.run(
+                processor.setup_rabbitmq("amqp://rabbitmq", "GOLD")
+            )
+
+        self.assertIs(connection, mock_connection)
+        self.assertIs(queue, mock_queue)
+        mock_channel.declare_queue.assert_awaited_once_with(
+            "default.consumer.drivebc.images",
+            durable=True,
+            exclusive=False,
+            auto_delete=False,
+            arguments={
+                "x-max-length-bytes": processor.QUEUE_MAX_BYTES,
+                "x-queue-type": "quorum",
+            },
+        )
 
     # consume_queue tests
     @patch("apps.consumer.processor.process_message", new_callable=AsyncMock)
@@ -1254,6 +1357,24 @@ class TestDeleteWatermarkedImage(TestCase):
         mock_exists.assert_called_once()
 
 class TestPushToS3(TestCase):
+
+    @patch("apps.consumer.processor.requests.put")
+    @patch("apps.consumer.processor.s3_client.generate_presigned_url")
+    def test_push_to_s3_skips_upload_when_disabled(
+        self,
+        mock_url,
+        mock_put,
+    ):
+        with patch("apps.consumer.processor.S3_UPLOAD_ENABLED", False):
+            push_to_s3(
+                b"image",
+                "123",
+                False,
+                "20260729090000",
+            )
+
+        mock_url.assert_not_called()
+        mock_put.assert_not_called()
 
     @patch("apps.consumer.processor.requests.put")
     @patch("apps.consumer.processor.s3_client.generate_presigned_url")

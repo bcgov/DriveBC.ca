@@ -64,7 +64,7 @@ tasks:
   deployment:
     resources:
       requests:
-        cpu: 200m
+        cpu: 100m
         memory: 300Mi
       limits:
         memory: 1000Mi
@@ -95,9 +95,10 @@ image-consumer:
   deployment:
     resources:
       requests:
-        cpu: 200m
-        memory: 300Mi
+        cpu: 50m
+        memory: 350Mi
       limits:
+        cpu: 200m
         memory: 1000Mi
     volumes:
       claimName: test-drivebc-django-app-images
