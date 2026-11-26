@@ -57,13 +57,40 @@ if not logger.handlers:
     handler.setFormatter(formatter)
     logger.addHandler(handler)
 
+def read_bool_setting(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+
+    normalized = value.strip().lower()
+    if normalized not in {"true", "false"}:
+        raise ValueError(f"{name} must be either 'true' or 'false'")
+    return normalized == "true"
+
+
+def read_positive_int_setting(name: str) -> int | None:
+    value = os.getenv(name)
+    if value is None:
+        return None
+
+    try:
+        parsed_value = int(value)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a positive integer") from exc
+
+    if parsed_value <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return parsed_value
+
+
 # Environment variables
 S3_BUCKET = os.getenv("S3_BUCKET")
 S3_REGION = os.getenv("S3_REGION")
 S3_ACCESS_KEY = os.getenv("S3_ACCESS_KEY")
 S3_SECRET_KEY = os.getenv("S3_SECRET_KEY")
 S3_ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL")
-QUEUE_NAME = os.getenv("RABBITMQ_QUEUE_NAME")
+S3_UPLOAD_ENABLED = read_bool_setting("S3_UPLOAD_ENABLED", default=True)
+QUEUE_TTL_MS = read_positive_int_setting("RABBITMQ_QUEUE_TTL_MS")
 QUEUE_MAX_BYTES = int(os.getenv("RABBITMQ_QUEUE_MAX_BYTES", "209715200"))
 EXCHANGE_NAME = os.getenv("RABBITMQ_EXCHANGE_NAME")
 CAMERA_CACHE_REFRESH_SECONDS = int(os.getenv("CAMERA_CACHE_REFRESH_SECONDS", "60"))
@@ -184,15 +211,19 @@ async def setup_rabbitmq(rb_url: str, name: str):
         durable=True,
     )
 
+    queue_arguments = {
+        "x-max-length-bytes": QUEUE_MAX_BYTES,
+        "x-queue-type": "quorum",
+    }
+    if QUEUE_TTL_MS is not None:
+        queue_arguments["x-expires"] = QUEUE_TTL_MS
+
     queue = await channel.declare_queue(
-        QUEUE_NAME,
+        os.getenv("RABBITMQ_QUEUE_NAME_OVERRIDE") or os.getenv("RABBITMQ_QUEUE_NAME"),
         durable=True,
         exclusive=False,
         auto_delete=False,
-        arguments={
-            "x-max-length-bytes": QUEUE_MAX_BYTES,
-            "x-queue-type": "quorum"
-        },
+        arguments=queue_arguments,
     )
 
     await queue.bind(exchange)
@@ -688,7 +719,7 @@ def push_to_s3(image_bytes: bytes, camera_id: str, is_original: bool, timestamp:
     """
     Pushes the image bytes to S3 using a presigned URL.
     """
-    if image_bytes is None:
+    if image_bytes is None or not S3_UPLOAD_ENABLED:
         return
     key = f"webcams/originals/{camera_id}.jpg" if is_original else f"webcams/timelapse/{camera_id}/{timestamp}.jpg"
     # Generate presigned PUT URL (signed for simple PUT)
