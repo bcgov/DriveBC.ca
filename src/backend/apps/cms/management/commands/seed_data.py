@@ -198,6 +198,35 @@ def multipolygon(rings):
     return MultiPolygon(*[Polygon(ring + [ring[0]]) for ring in rings], srid=4326)
 
 
+def admin_emails():
+    '''
+    The distinct emails in DRIVEBC_ADMIN_EMAILS, lowercased.  Raises
+    CommandError for an entry that isn't an email, or is too long for an
+    IDIR-style username.
+    '''
+
+    max_length = get_user_model()._meta.get_field('username').max_length
+
+    emails = []
+    for entry in settings.DRIVEBC_ADMIN_EMAILS:
+        email = entry.strip().lower()
+        if not email or email in emails:
+            continue
+
+        try:
+            validate_email(email)
+        except ValidationError:
+            raise CommandError(f'DRIVEBC_ADMIN_EMAILS takes email addresses, not IDIRs: {entry.strip()}')
+
+        if len(email) + len(IDIR_SUFFIX) > max_length:
+            raise CommandError(f'DRIVEBC_ADMIN_EMAILS: {email} is too long for a username; the limit is '
+                               f'{max_length - len(IDIR_SUFFIX)} characters')
+
+        emails.append(email)
+
+    return emails
+
+
 class Command(BaseCommand):
 
     help = ('Seed a database for development: make each email in DRIVEBC_ADMIN_EMAILS an admin, '
@@ -255,26 +284,8 @@ class Command(BaseCommand):
         Returns the admins.
         '''
 
-        users = get_user_model().objects
-        max_length = get_user_model()._meta.get_field('username').max_length
-
         # Check every entry before changing anything
-        emails = []
-        for entry in settings.DRIVEBC_ADMIN_EMAILS:
-            email = entry.strip().lower()
-            if not email or email in emails:
-                continue
-
-            try:
-                validate_email(email)
-            except ValidationError:
-                raise CommandError(f'DRIVEBC_ADMIN_EMAILS takes email addresses, not IDIRs: {entry.strip()}')
-
-            if len(email) + len(IDIR_SUFFIX) > max_length:
-                raise CommandError(f'DRIVEBC_ADMIN_EMAILS: {email} is too long for a username; the limit is '
-                                   f'{max_length - len(IDIR_SUFFIX)} characters')
-
-            emails.append(email)
+        emails = admin_emails()
 
         group, _ = Group.objects.get_or_create(name=CMS_GROUP)
         admins = []
@@ -283,43 +294,54 @@ class Command(BaseCommand):
             self.add_superuser_to_cms(group)
 
             for email in emails:
-                username = f'{email}{IDIR_SUFFIX}'
-
-                # The user a sign-in with this email goes to
-                matches = list(users.filter(email__iexact=email).order_by('pk'))
-                user = matches[0] if matches else users.filter(username__iexact=username).first()
-
-                if user is None:
-                    user = users.create_user(username=username, email=email)  # no password
-                    action = 'Created admin'
-
-                elif not user.username.endswith('azureidir'):
-                    self.stderr.write(f'Skipped {email}: signing in with it would go to {user.username}, '
-                                      'which is not an IDIR user.  Change that user\'s email or list another '
-                                      'address.')
-                    continue
-
-                elif user.is_staff and user.is_superuser and user.groups.filter(pk=group.pk).exists():
-                    action = 'Already admin'
-
-                else:
-                    action = 'Made admin'
-
-                user.email = email
-                user.is_staff = True
-                user.is_superuser = True
-                user.save(update_fields=['email', 'is_staff', 'is_superuser'])
-                user.groups.add(group)
-                self.stdout.write(f'{action}: {user.username} ({email})')
-
-                if not user.is_active:
-                    self.stderr.write(f'{user.username} is inactive, so can\'t sign in until reactivated')
-                if len(matches) > 1:
-                    self.stderr.write(f'{len(matches)} users have {email}; signing in goes to {user.username}')
-
-                admins.append(user)
+                user = self.grant_admin(email, group)
+                if user:
+                    admins.append(user)
 
         return admins
+
+    def grant_admin(self, email, group):
+        '''
+        Make the user a sign-in with email goes to an admin, creating it if
+        there's none.  Returns the user, or None if it isn't an IDIR user.
+        '''
+
+        users = get_user_model().objects
+        username = f'{email}{IDIR_SUFFIX}'
+
+        # The user a sign-in with this email goes to
+        matches = list(users.filter(email__iexact=email).order_by('pk'))
+        user = matches[0] if matches else users.filter(username__iexact=username).first()
+
+        if user is None:
+            user = users.create_user(username=username, email=email)  # no password
+            action = 'Created admin'
+
+        elif not user.username.endswith('azureidir'):
+            self.stderr.write(f'Skipped {email}: signing in with it would go to {user.username}, '
+                              'which is not an IDIR user.  Change that user\'s email or list another '
+                              'address.')
+            return None
+
+        elif user.is_staff and user.is_superuser and user.groups.filter(pk=group.pk).exists():
+            action = 'Already admin'
+
+        else:
+            action = 'Made admin'
+
+        user.email = email
+        user.is_staff = True
+        user.is_superuser = True
+        user.save(update_fields=['email', 'is_staff', 'is_superuser'])
+        user.groups.add(group)
+        self.stdout.write(f'{action}: {user.username} ({email})')
+
+        if not user.is_active:
+            self.stderr.write(f'{user.username} is inactive, so can\'t sign in until reactivated')
+        if len(matches) > 1:
+            self.stderr.write(f'{len(matches)} users have {email}; signing in goes to {user.username}')
+
+        return user
 
     def add_superuser_to_cms(self, group):
         ''' Put the createsuperuser account in the CMS group, if it can sign in '''
