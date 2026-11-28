@@ -88,6 +88,8 @@ Useful management commands to add as run configs. Note that these commands can a
 
 `sandbox` - Runs custom management command under shared/management/commands/sandbox.py. Any other custom management commands can be added and ran the same way.
 
+`seed_data` - Adds admin users and sample advisories, bulletins and, optionally, an emergency alert to a local or dev database. See [Sample data](../../README.md#sample-data).
+
 `test apps --keepdb` - Runs all test modules. Use apps.app_name or a full module path to run tests specific to an app or module.
 
 The --keepdb option uses an existing test database if it already exists and saves time, but we will need to remove this option when there is a new migration to be applied.

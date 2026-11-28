@@ -48,6 +48,7 @@ jobs:
             dockerfile: ./compose/backend/Dockerfile
             build_args: |
               DEBUG_BUILD=true
+              INCLUDE_SEED_DATA=true
             needs_fontawesome: false
           - name: Static
             image_name: bcgov/drivebc-static
