@@ -55,7 +55,8 @@ import CameraOrientations from '../../cameras/directions/CameraOrientations';
 import { API_HOST, REPLAY_THE_DAY } from '../../../env';
 import {
   DESKTOP_PANEL_WIDTH,
-  EXPANDED_CAMERA_PANEL_WIDTH,
+  EXPANDED_CAMERA_RECENTER_MIN_WIDTH,
+  getExpandedCameraPanelWidth,
   getPanelAnchorXFraction,
   setZoomPanAnchored,
 } from '../helpers';
@@ -74,7 +75,6 @@ export default function CamPanel(props) {
   const smallScreen = useMediaQuery('only screen and (max-width: 575px)');
   // Side panel (desktop) vs mobile drawer — match Map.jsx breakpoint
   const largeScreen = useMediaQuery('only screen and (min-width: 768px)');
-  const canExpand = useMediaQuery('only screen and (min-width: 1400px)');
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
 
   // Props
@@ -153,7 +153,7 @@ export default function CamPanel(props) {
   const [replay, setReplay] = useState(false);
   const [replayImages, setReplayImages] = useState([]);
   const [hasImageEnded, setHasImageEnded] = useState(false);
-  const [expanded, setExpanded] = useState(fromCameraList && canExpand);
+  const [expanded, setExpanded] = useState(fromCameraList && largeScreen);
   const autoExpanded = useRef(false);
   // Drawer is used when !largeScreen in Map
   const [inDrawer, setInDrawer] = useState(!largeScreen);
@@ -175,7 +175,9 @@ export default function CamPanel(props) {
     }
 
     const mapWidth = mapRef.current.getSize()?.[0] ?? 0;
-    const panelWidth = panelExpanded ? EXPANDED_CAMERA_PANEL_WIDTH : DESKTOP_PANEL_WIDTH;
+    const panelWidth = panelExpanded
+      ? getExpandedCameraPanelWidth(mapWidth)
+      : DESKTOP_PANEL_WIDTH;
     const anchorXFraction = getPanelAnchorXFraction(mapWidth, panelWidth);
 
     setZoomPanAnchored(
@@ -190,13 +192,13 @@ export default function CamPanel(props) {
 
   // Keep Map.jsx in sync so left-side clicks recenter for the expanded width
   useEffect(() => {
-    onExpandedChange?.(canExpand && expanded);
+    onExpandedChange?.(largeScreen && expanded);
     return () => onExpandedChange?.(false);
-  }, [canExpand, expanded, onExpandedChange]);
+  }, [largeScreen, expanded, onExpandedChange]);
 
   // Effects
   useEffect(() => {
-    if (!canExpand) {
+    if (!largeScreen) {
       setExpanded(false);
       return;
     }
@@ -207,7 +209,7 @@ export default function CamPanel(props) {
       // Panel opens already expanded — recenter for the wider panel
       recenterCameraBesidePanel(true);
     }
-  }, [canExpand, fromCameraList, recenterCameraBesidePanel]);
+  }, [largeScreen, fromCameraList, recenterCameraBesidePanel]);
 
   // Expand/minimize: slide the panel edge and glide each block from its old spot to its new one
   const beforeToggleRef = useRef(null);
@@ -225,8 +227,11 @@ export default function CamPanel(props) {
     };
     const next = !expanded;
     setExpanded(next);
-    // Recenter the camera in the map area beside the resized panel
-    recenterCameraBesidePanel(next);
+    // Below 1078px the expanded panel fills the map — no room worth recentering into
+    const mapWidth = mapRef?.current?.getSize()?.[0] ?? 0;
+    if (mapWidth >= EXPANDED_CAMERA_RECENTER_MIN_WIDTH) {
+      recenterCameraBesidePanel(next);
+    }
   };
 
   useLayoutEffect(() => {
@@ -666,7 +671,9 @@ export default function CamPanel(props) {
   const delayed = camera?.marked_delayed ? 'delayed' : '';
   const unavailable = camera?.is_on ? '' : 'unavailable';
   const updated = isUpdated ? 'updated' : '';
-  const isExpanded = canExpand && expanded;
+  const isExpanded = largeScreen && expanded;
+  const expandPanelAriaLabel = isExpanded ? 'Collapse panel' : 'Expand panel';
+  const imageExpandAriaLabel = (largeScreen && !replay) ? expandPanelAriaLabel : undefined;
   const bannerVisible = !replay && !isLoading && !show && !unavailable && (
     (!!stale && !!delayed) ||
     (!!stale && !delayed) ||
@@ -685,12 +692,12 @@ export default function CamPanel(props) {
           </svg>
           <p className="name">{camera.name || 'Camera'}</p>
         </div>
-        {canExpand && (
+        {largeScreen && (
           <div className="expand-panel">
             <button
               className="expand-btn"
               type="button"
-              aria-label={isExpanded ? 'Collapse panel' : 'Expand panel'}
+              aria-label={expandPanelAriaLabel}
               aria-pressed={isExpanded}
               onClick={toggleExpanded}>
               <FontAwesomeIcon icon={isExpanded ? faArrowLeftToLine : faArrowRightToLine} />
@@ -792,7 +799,19 @@ export default function CamPanel(props) {
                     </div>
                   )}
 
-                  <div className="card-img-box" style={{ display: bannerVisible ? 'none' : undefined }}>
+                  <div
+                    className="card-img-box"
+                    style={{ display: bannerVisible ? 'none' : undefined }}
+                    onClick={largeScreen && !replay ? toggleExpanded : undefined}
+                    onKeyDown={largeScreen && !replay ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleExpanded();
+                      }
+                    } : undefined}
+                    role={largeScreen && !replay ? 'button' : undefined}
+                    tabIndex={largeScreen && !replay ? 0 : undefined}
+                    aria-label={imageExpandAriaLabel}>
                     {!replay ? (
                       <>
                         <img

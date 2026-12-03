@@ -553,14 +553,23 @@
   height: 100%;
 }
 
-@media (min-width: 1400px) {
+@media (min-width: 768px) {
   .map-wrap .map-container .side-panel.open:has(.popup--camera):not(.has-route),
   .map-wrap .map-container .side-panel.open:has(.popup--camera):not(.has-route) .panel-content {
     transition: none !important;
   }
 
-  .map-wrap .map-container .side-panel.open:has(.popup--camera.expanded),
-  .map-wrap .map-container .side-panel.open:has(.popup--camera.expanded) .panel-content {
-    width: 1046px;
+  .map-wrap .map-container .side-panel.open.expanded {
+    // Override flex: 0 / width: 390px — track browser width up to 1046px
+    flex: 0 0 auto;
+    // Keep margin-left: 1rem from .open; add matching right margin
+    margin-right: 1rem;
+    width: min(1046px, calc(100% - 2rem));
+    max-width: 1046px;
+
+    .panel-content {
+      width: 100%;
+      max-width: 100%;
+    }
   }
 }

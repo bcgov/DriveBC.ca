@@ -396,6 +396,12 @@
               position: relative;
               overflow: hidden;
               border-radius: 8px;
+
+              @media (min-width: 768px) {
+                &:not(:has(.image-gallery)) {
+                  cursor: pointer;
+                }
+              }
   
               &:has(.image-gallery) {
                 overflow: visible;

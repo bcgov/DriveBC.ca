@@ -54,7 +54,7 @@ import {
   fitMap,
   removeOverlays,
   DESKTOP_PANEL_WIDTH,
-  EXPANDED_CAMERA_PANEL_WIDTH,
+  getExpandedCameraPanelWidth,
   getPanelAnchorXFraction,
 } from './helpers';
 import { layerNameMap, toggleableLayers } from "./enums";
@@ -212,6 +212,7 @@ export default function DriveBCMap(props) {
   const scaleLineRef = useRef();
   // Survives OL click-handler closure; CamPanel keeps this in sync
   const cameraPanelExpandedRef = useRef(false);
+  const [cameraPanelExpanded, setCameraPanelExpanded] = useState(false);
 
   // Initialization flags
   const isInitialMountLocation = useRef();
@@ -482,10 +483,12 @@ export default function DriveBCMap(props) {
     }
   }, [clickedFeature])
 
-  const setCameraPanelExpanded = useCallback((expanded) => {
-    cameraPanelExpandedRef.current = !!expanded;
+  const handleCameraPanelExpandState = useCallback((expanded) => {
+    const next = !!expanded;
+    cameraPanelExpandedRef.current = next;
+    setCameraPanelExpanded(next);
     // Expanded camera panel overlaps the filters menu — close it
-    if (expanded) {
+    if (next) {
       setOpenTabs(false);
     }
   }, []);
@@ -501,15 +504,15 @@ export default function DriveBCMap(props) {
 
       const isExpandedCamera =
         feature.get('type') === 'camera' && cameraPanelExpandedRef.current;
+      const mapWidth = mapRef.current?.getSize()?.[0] ?? 0;
       const panelWidth = isExpandedCamera
-        ? EXPANDED_CAMERA_PANEL_WIDTH
+        ? getExpandedCameraPanelWidth(mapWidth)
         : DESKTOP_PANEL_WIDTH;
 
       // Center when opened programmatically (deep link), panel from bottom, or clicked within panel width from left
       if (mousePointXClicked == null || mousePointXClicked < panelWidth || smallScreen) {
         let zoom = mapView.current.getZoom();
         const coords = geometry.flatCoordinates;
-        const mapWidth = mapRef.current?.getSize()?.[0] ?? 0;
 
         // Deep-link camera open: zoom in so the camera is visible
         if (mousePointXClicked == null && feature.get('type') === 'camera' && zoom < 12) {
@@ -1252,7 +1255,7 @@ export default function DriveBCMap(props) {
       {!!openPanel && largeScreen &&
         <div
           ref={panel}
-          className={`side-panel ${openPanel ? 'open' : ''} ${selectedRoute ? 'has-route' : ''} ${selectedRoute && showRouteObjs ? 'with-back-btn' : ''}`}>
+          className={`side-panel ${openPanel ? 'open' : ''} ${cameraPanelExpanded ? 'expanded' : ''} ${selectedRoute ? 'has-route' : ''} ${selectedRoute && showRouteObjs ? 'with-back-btn' : ''}`}>
 
           {clickedFeature && smallScreen &&
             <button
@@ -1298,7 +1301,7 @@ export default function DriveBCMap(props) {
               handleSetShowRouteObjs,
               openedFromCameraList,
               mapRef,
-              setCameraPanelExpanded
+              handleCameraPanelExpandState
             )}
           </div>
         </div>
@@ -1406,7 +1409,7 @@ export default function DriveBCMap(props) {
                     handleSetShowRouteObjs,
                     openedFromCameraList,
                     mapRef,
-                    setCameraPanelExpanded
+                    handleCameraPanelExpandState
                   )}
                 </div>
               </Drawer.Content>
