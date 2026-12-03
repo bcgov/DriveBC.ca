@@ -1,4 +1,4 @@
-Django==5.2.18
+Django==5.2.20
 django-allauth==65.20.0
 django-environ==0.14.0
 djangorestframework==3.18.3
