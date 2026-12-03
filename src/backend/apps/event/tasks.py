@@ -1,5 +1,6 @@
 import datetime
 import logging
+import re
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -23,7 +24,7 @@ from apps.event.models import (
 from apps.event.ride import get_ride_events
 from apps.event.serializers import EventInternalSerializer
 from apps.shared.enums import CacheKey
-from apps.shared.helpers import attach_default_email_images, attach_image_to_email
+from apps.shared.helpers import attach_image_to_email
 from apps.shared.models import Area
 from django.conf import settings
 from django.contrib.gis.geos import GEOSGeometry, LineString, Point
@@ -293,13 +294,6 @@ def get_image_type_file_name(event):
 
     else:
         return icon_name_map.get(event.display_category, 'incident-minor.png')
-
-
-def get_unique_image_type_files_names(events):
-    unique_file_names = set()
-    for event in events:
-        unique_file_names.add(get_image_type_file_name(event))
-    return list(unique_file_names)
 
 
 def get_notification_routes(dt=None):
@@ -630,15 +624,9 @@ def send_event_emails(events, location_label, template_name, context, recipient)
             [recipient]
         )
 
-        # image attachments
-        attach_default_email_images(msg)
-        for cid in ('map-pin', 'circle-dot', 'location-dot', 'impact-clock', 'impact-do-not-enter',
-                    'impact-exclamation-circle', 'restriction-triangle', 'external-link'):
+        # attach only images the html uses
+        for cid in sorted(set(re.findall(r'cid:([\w-]+)', html))):
             attach_image_to_email(msg, cid, f'{cid}.png')
-
-        file_names = get_unique_image_type_files_names(group)
-        for fn in file_names:
-            attach_image_to_email(msg, fn.split('.')[0], fn)  # use file name (without extension) as cid
 
         msg.attach_alternative(html, 'text/html')
         msg.send()

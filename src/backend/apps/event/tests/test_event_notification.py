@@ -1,4 +1,5 @@
 import datetime
+import re
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -341,7 +342,12 @@ class SendEventNotificationsTest(TestCase):
         assert 'Point C' in html
         assert 'Point B' in html
         assert '>For ' in html  # km exact in test_event_extras; fixture is far from BC
-        assert {part['Content-ID'] for part in email.attachments} >= {'<circle-dot>', '<location-dot>'}
+        # only images the html uses; unused ones show as attachments in mobile Gmail
+        attached = {part['Content-ID'] for part in email.attachments}
+        assert attached == {f'<{cid}>' for cid in re.findall(r'cid:([\w-]+)', html)}
+        assert {'<circle-dot>', '<location-dot>'} <= attached
+        assert '<map-pin>' not in attached
+        assert '<restriction-triangle>' not in attached
 
     def test_cleared_event(self):
         event = Event.objects.get(id='intersecting')
