@@ -1,3 +1,5 @@
+import json
+
 from apps.dms.models import parse_api_utc
 from apps.shared.helpers import parse_and_localize_time_str
 from django.contrib.gis.geos import Point
@@ -126,6 +128,15 @@ class EventGeographyField(DriveBCField, GeometryField):
 
 
 # Ferry
+def parse_id_list(value):
+    # feed sends id lists as JSON strings, e.g. "[1031,304,1071]"
+    try:
+        ids = json.loads(value or '[]')
+    except ValueError:
+        return []
+    return [i for i in ids if isinstance(i, int)] if isinstance(ids, list) else []
+
+
 class FerryPropertiesField(serializers.Field):
     def to_internal_value(self, data):
         res = {
@@ -165,12 +176,9 @@ class FerryPropertiesField(serializers.Field):
             "contact_url_1": str(data['ROUTE_CONTACT_URL_1']) if data['ROUTE_CONTACT_URL_1'] else '',
             "contact_url_2": str(data['ROUTE_CONTACT_URL_2']) if data['ROUTE_CONTACT_URL_2'] else '',
 
-            # Webcams
-            "webcam_url_1": data['WEBCAM_URL_1'] or '',
-            "webcam_url_2": data['WEBCAM_URL_2'] or '',
-            "webcam_url_3": data['WEBCAM_URL_3'] or '',
-            "webcam_url_4": data['WEBCAM_URL_4'] or '',
-            "webcam_url_5": data['WEBCAM_URL_5'] or '',
+            # Associated objects; .get since prod feed lacks these until it updates
+            "associated_webcam_ids": parse_id_list(data.get('ASSOCIATED_WEBCAM_IDS')),
+            "associated_dms_ids": parse_id_list(data.get('ASSOCIATED_DMS_IDS')),
 
             # Meta
             "feed_created_at": data['DB_CREATE_TIMESTAMP'],

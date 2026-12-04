@@ -51,12 +51,8 @@ class TestFerrySerializer(BaseTest):
             contact_alt_phone="",
             contact_fax="2502652192",
 
-            # Webcams
-            webcam_url_1="https://images.drivebc.ca/bchighwaycams/cameras/1102.jpg",
-            webcam_url_2="https://images.drivebc.ca/bchighwaycams/cameras/1095.jpg",
-            webcam_url_3="https://images.drivebc.ca/bchighwaycams/cameras/1094.jpg",
-            webcam_url_4="",
-            webcam_url_5="",
+            # Associated objects
+            associated_webcam_ids=[1102, 1095, 1094],
         )
 
         self.ferry.save()
@@ -76,11 +72,11 @@ class TestFerrySerializer(BaseTest):
 
     def test_serializer_data(self):
         # 2025/07/24 added ferry type
-        assert len(self.serializer.data) == 22  # vessel field + 21 non-vessel fields
+        assert len(self.serializer.data) == 19  # vessel field + 18 non-vessel fields
         assert self.serializer.data["route_name"] == "Adam\'s Lake Cable Ferry"
         assert self.serializer.data["contact_phone"] == "2502652105"  # number in string
-        assert self.serializer.data["webcam_url_3"] == "https://images.drivebc.ca/bchighwaycams/cameras/1094.jpg"
-        assert self.serializer.data["webcam_url_4"] == ""  # Empty webcam url
+        assert self.serializer.data["associated_webcam_ids"] == [1102, 1095, 1094]
+        assert self.serializer.data["associated_dms_ids"] == []
 
         # Vessels
         assert len(self.serializer.data["vessels"]) == 2

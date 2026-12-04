@@ -42,12 +42,9 @@ class Ferry(ExportModelOperationsMixin('inland_ferries'), BaseModel):
     contact_url_1 = models.URLField(blank=True)
     contact_url_2 = models.URLField(blank=True)
 
-    # Webcams
-    webcam_url_1 = models.URLField(blank=True)
-    webcam_url_2 = models.URLField(blank=True)
-    webcam_url_3 = models.URLField(blank=True)
-    webcam_url_4 = models.URLField(blank=True)
-    webcam_url_5 = models.URLField(blank=True)
+    # Associated objects
+    associated_webcam_ids = models.JSONField(default=list, blank=True)
+    associated_dms_ids = models.JSONField(default=list, blank=True)
 
     # Meta
     feed_created_at = models.DateTimeField(auto_now_add=True)

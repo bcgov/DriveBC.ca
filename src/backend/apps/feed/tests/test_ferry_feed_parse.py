@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from apps.feed.fields import parse_id_list
 from apps.feed.serializers import FerryAPISerializer
 from apps.shared.tests import BaseTest
 
@@ -72,13 +73,33 @@ class TestFerryFeedSerializer(BaseTest):
         assert ferry_data["contact_url_1"] == 'https://drivebc.ca/'
         assert ferry_data["contact_url_2"] == ''
 
-        # Webcams
-        assert ferry_data["webcam_url_1"] == 'https://images.drivebc.ca/bchighwaycam/pub/cameras/304.jpg'
-        assert ferry_data["webcam_url_2"] == 'https://images.drivebc.ca/bchighwaycam/pub/cameras/1031.jpg'
-        assert ferry_data["webcam_url_3"] == 'https://images.drivebc.ca/bchighwaycam/pub/cameras/303.jpg'
-        assert ferry_data["webcam_url_4"] == 'https://images.drivebc.ca/bchighwaycam/pub/cameras/1030.jpg'
-        assert ferry_data["webcam_url_5"] == ''
+        # Associated objects
+        assert ferry_data["associated_webcam_ids"] == [304, 1031, 303, 1030]
+        assert ferry_data["associated_dms_ids"] == [4]
+        assert "webcam_url_1" not in ferry_data
 
         # Meta
         assert ferry_data["feed_created_at"] == '2024-11-14T18:26:16Z'
         assert ferry_data["feed_modified_at"] == '2024-11-14T18:26:16Z'
+
+    def test_ferry_old_feed_without_associated_ids(self):
+        # prod feed keeps WEBCAM_URL_* until the API change is deployed there
+        properties = self.ferry_data["features"][0]["properties"]
+        del properties["ASSOCIATED_WEBCAM_IDS"]
+        del properties["ASSOCIATED_DMS_IDS"]
+        properties["WEBCAM_URL_1"] = "https://images.drivebc.ca/bchighwaycam/pub/cameras/304.jpg"
+
+        ferry_serializer = FerryAPISerializer(data=self.ferry_data)
+        ferry_serializer.is_valid(raise_exception=True)
+
+        ferry_data = ferry_serializer.validated_data["features"][0]
+        assert ferry_data["associated_webcam_ids"] == []
+        assert ferry_data["associated_dms_ids"] == []
+
+    def test_parse_id_list(self):
+        assert parse_id_list("[1031,304,1071]") == [1031, 304, 1071]
+        assert parse_id_list("[]") == []
+        assert parse_id_list(None) == []
+        assert parse_id_list("not json") == []
+        assert parse_id_list('{"a": 1}') == []
+        assert parse_id_list('[1, "x", 2]') == [1, 2]

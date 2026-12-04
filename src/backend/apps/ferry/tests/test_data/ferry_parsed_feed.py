@@ -1,4 +1,6 @@
 parsed_feed = {
+    'associated_dms_ids': [],
+    'associated_webcam_ids': [1102, 1095, 1094],
     'contact_alt_phone': '',
     'contact_fax': '2502652192',
     'contact_org': 'WaterBridge Ferries Inc.',
@@ -31,10 +33,5 @@ parsed_feed = {
     'url': 'https://www2.gov.bc.ca/gov/content/transportation/passenger-'
            'travel/water-travel/inland-ferries/adams-lake-cable-ferry',
     'vehicle_capacity': 10,
-    'webcam_url_1': 'https://images.drivebc.ca/bchighwaycam/pub/cameras/1102.jpg',
-    'webcam_url_2': 'https://images.drivebc.ca/bchighwaycam/pub/cameras/1095.jpg',
-    'webcam_url_3': 'https://images.drivebc.ca/bchighwaycam/pub/cameras/1094.jpg',
-    'webcam_url_4': '',
-    'webcam_url_5': '',
     'weight_capacity_kg': 34000
 }

@@ -88,12 +88,9 @@ class TestFerryModel(BaseTest):
         assert ferry_one.contact_alt_phone == ''
         assert ferry_one.contact_fax == '2502652192'
 
-        # Webcams
-        assert ferry_one.webcam_url_1 == 'https://images.drivebc.ca/bchighwaycam/pub/cameras/1102.jpg'
-        assert ferry_one.webcam_url_2 == 'https://images.drivebc.ca/bchighwaycam/pub/cameras/1095.jpg'
-        assert ferry_one.webcam_url_3 == 'https://images.drivebc.ca/bchighwaycam/pub/cameras/1094.jpg'
-        assert ferry_one.webcam_url_4 == ''
-        assert ferry_one.webcam_url_5 == ''
+        # Associated objects
+        assert ferry_one.associated_webcam_ids == [1102, 1095, 1094]
+        assert ferry_one.associated_dms_ids == []
 
     @patch("httpx.get")
     def test_populate_and_update_ferry(self, mock_requests_get):
