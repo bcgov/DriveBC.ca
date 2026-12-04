@@ -267,7 +267,16 @@ class TestRabbitMQConsumer(TestCase):
         mock_channel.declare_queue.return_value = mock_queue
 
         async def run_test():
-            conn, queue = await setup_rabbitmq(os.getenv("RABBITMQ_URL_GOLD"), "GOLD")
+            with patch.dict(
+                os.environ,
+                {
+                    "RABBITMQ_QUEUE_NAME": "dev.consumer.drivebc.images",
+                    "RABBITMQ_QUEUE_NAME_OVERRIDE": "pr-123.consumer.drivebc.images",
+                },
+            ), patch.object(processor, "QUEUE_TTL_MS", 5400000):
+                conn, queue = await setup_rabbitmq(
+                    os.getenv("RABBITMQ_URL_GOLD"), "GOLD"
+                )
             return conn, queue
 
         conn, queue = asyncio.run(run_test())
@@ -275,6 +284,17 @@ class TestRabbitMQConsumer(TestCase):
         self.assertEqual(conn, mock_connection)
         self.assertEqual(queue, mock_queue)
         mock_connect.assert_called_once()
+        mock_channel.declare_queue.assert_awaited_once_with(
+            "pr-123.consumer.drivebc.images",
+            durable=True,
+            exclusive=False,
+            auto_delete=False,
+            arguments={
+                "x-max-length-bytes": processor.QUEUE_MAX_BYTES,
+                "x-queue-type": "quorum",
+                "x-expires": 5400000,
+            },
+        )
 
     # consume_queue tests
     @patch("apps.consumer.processor.process_message", new_callable=AsyncMock)
@@ -1254,6 +1274,24 @@ class TestDeleteWatermarkedImage(TestCase):
         mock_exists.assert_called_once()
 
 class TestPushToS3(TestCase):
+
+    @patch("apps.consumer.processor.requests.put")
+    @patch("apps.consumer.processor.s3_client.generate_presigned_url")
+    def test_push_to_s3_skips_upload_when_disabled(
+        self,
+        mock_url,
+        mock_put,
+    ):
+        with patch("apps.consumer.processor.S3_UPLOAD_ENABLED", False):
+            push_to_s3(
+                b"image",
+                "123",
+                False,
+                "20260729090000",
+            )
+
+        mock_url.assert_not_called()
+        mock_put.assert_not_called()
 
     @patch("apps.consumer.processor.requests.put")
     @patch("apps.consumer.processor.s3_client.generate_presigned_url")

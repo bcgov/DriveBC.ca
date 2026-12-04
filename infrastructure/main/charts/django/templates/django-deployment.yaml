@@ -59,7 +59,7 @@ spec:
             - sh
             - '-c'
           args:
-            - . /vault/secrets/secrets.env && /start.sh
+            - . /vault/secrets/secrets.env && {{ if .Values.deployment.redisHost }}export REDIS_HOST={{ .Values.deployment.redisHost | quote }} && {{ end }}{{ if .Values.deployment.frontendBaseUrl }}export FRONTEND_BASE_URL={{ .Values.deployment.frontendBaseUrl | quote }} && {{ end }}/start.sh
           env:
             - name: DEPLOYMENT_TAG
               value: {{ $deploymentTag | quote }}
