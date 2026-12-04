@@ -7,7 +7,7 @@ django-cors-headers==4.9.0
 django-filter==26.2
 drf-recaptcha==4.0.3
 whitenoise==6.12.0
-httpx==0.28.1
+httpx==0.29.0
 huey==3.5.4
 markdown==3.11.4
 psycopg==3.3.9
