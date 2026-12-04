@@ -36,6 +36,8 @@ class EventExtrasTest(SimpleTestCase):
         assert item_icon('Blasting', 'impacts') == 'impact-exclamation-circle'
         assert item_icon('Speed limit reduced', 'restrictions') == 'restriction-triangle'
         assert item_icon('Until further notice', 'in_effect') == ''
+        assert item_icon('Limited visibility with fog', 'conditions') == 'condition-eye-slash'
+        assert item_icon('Black ice', 'conditions') == 'condition-icicles'
 
     def test_event_title(self):
         event = Event(route_at='Highway 97, Okanagan Highway', direction='N')

@@ -127,6 +127,7 @@ EVENT_UPDATE_FIELDS = [
 EVENT_DETAIL_FIELDS = [
     'impacts',
     'restrictions',
+    'conditions',
     'schedules',
     'delay_amount',
     'delay_unit',

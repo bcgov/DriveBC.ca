@@ -6,6 +6,7 @@ from apps.event.enums import (
     EVENT_SEVERITY,
 )
 from apps.event.helpers import (
+    get_condition_items,
     get_in_effect_items,
     get_location_length,
     get_restriction_items,
@@ -61,6 +62,7 @@ ITEM_GETTERS = {
     'impacts': get_traffic_impact_items,
     'in_effect': get_in_effect_items,
     'restrictions': get_restriction_items,
+    'conditions': get_condition_items,
 }
 
 
@@ -129,10 +131,49 @@ def location_extent(event):
     }
 
 
+# RIDE condition icons (getConditionIcon), keyed by label: item_icon only gets the text
+CONDITION_ICONS = {
+    'Blowing snow': 'snow-blowing',
+    'Compact snow': 'snowflake',
+    'Debris on road': 'triangle-exclamation',
+    'Dense fog': 'cloud',
+    'Drifting snow': 'snowflake',
+    'Dust storms': 'wind',
+    'Fog clearing': 'sun',
+    'Fog patches': 'cloud',
+    'Freezing rain': 'cloud-rain',
+    'Frost heaves (swelling frozen soil)': 'road',
+    'Heavy rain': 'cloud-rain',
+    'Heavy slush': 'droplet',
+    'Heavy snowfall': 'snowflake',
+    'High avalanche hazard': 'mountain',
+    'High flood warning': 'water',
+    'High winds': 'wind',
+    'Ice fog (ice crystals in air)': 'cloud',
+    'Limited visibility with fog': 'eye-slash',
+    'Limited visibility with smoke': 'eye-slash',
+    'Limited visibility with snow': 'eye-slash',
+    'Muddy Sections': 'road',
+    'Rain on compact snow': 'cloud-rain',
+    'Slippery sections': 'road',
+    'Slushy sections': 'droplet',
+    'Slushy with slippery sections': 'road',
+    'Snowing': 'snowflake',
+    'Strong crosswinds': 'wind',
+    'Visibility improved': 'eye',
+    'Water pooling': 'water',
+    'Winter driving conditions': 'snowflake',
+}
+
+
 @register.filter
 def item_icon(text, field):
     if field == 'restrictions':
         return 'restriction-triangle'
+
+    if field == 'conditions':
+        # icicles covers black/compact ice and is RIDE's fallback
+        return f"condition-{CONDITION_ICONS.get(text, 'icicles')}"
 
     if field != 'impacts':
         return ''

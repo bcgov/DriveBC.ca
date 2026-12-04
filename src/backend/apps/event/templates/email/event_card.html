@@ -58,6 +58,8 @@
 
         {% include 'email/event_items.html' with label='Restrictions' items=event|item_changes:'restrictions' field='restrictions' %}
 
+        {% include 'email/event_items.html' with label='Conditions' items=event|item_changes:'conditions' field='conditions' %}
+
         {% if event.additional or event.link or event.previous.additional %}
           {% include 'email/event_field.html' with label='Additional information' value=event.additional previous=event.previous.additional changed=event|has_changed:'additional' link=event.link %}
         {% endif %}

@@ -308,6 +308,7 @@ class SendEventNotificationsTest(TestCase):
         previous_state = {**get_event_state(event), 'impacts': [{'label': 'Right lane closed'}]}
         event.impacts = [{'label': 'Both lanes closed'}]
         event.restrictions = [{'label': 'Speed limit', 'text': '50 km/h'}]
+        event.conditions = [{'id': 28, 'label': 'Snowing'}]
         event.additional = 'Work delayed by weather'
         event.save()
         queue_event_notifications(['intersecting'], dt=self.always_dt, previous_states={'intersecting': previous_state})
@@ -319,6 +320,9 @@ class SendEventNotificationsTest(TestCase):
         assert 'Both lanes closed' in html
         assert 'Right lane closed' in html
         assert 'Speed limit 50 km/h' in html
+        assert '>Conditions<' in html
+        assert 'Snowing' in html
+        assert 'cid:condition-snowflake' in html
         assert 'Work delayed by weather' in html
 
     def test_updated_event_extent_location(self):

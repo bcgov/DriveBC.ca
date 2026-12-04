@@ -12,9 +12,22 @@ import {
   faCircleDot,
   faCircleExclamation,
   faClock,
+  faCloud,
+  faCloudRain,
   faDoNotEnter,
+  faDroplet,
+  faEye,
+  faEyeSlash,
+  faIcicles,
   faLocationDot,
+  faMountain,
+  faRoad,
+  faSnowBlowing,
+  faSnowflake,
+  faSun,
   faTriangleExclamation,
+  faWater,
+  faWind,
 } from '@fortawesome/pro-regular-svg-icons';
 import { useMediaQuery } from "@uidotdev/usehooks";
 import Linkify from 'linkify-react';
@@ -153,6 +166,15 @@ const getImpactIcon = (item) => {
   return item.toLowerCase().includes('clos') ? faDoNotEnter : faCircleExclamation;
 }
 
+// RIDE getConditionIcon, by condition id; icicles is RIDE's fallback
+const CONDITION_ICONS = {
+  2: faSnowBlowing, 4: faSnowflake, 5: faTriangleExclamation, 6: faCloud, 7: faSnowflake,
+  8: faWind, 9: faSun, 10: faCloud, 11: faCloudRain, 12: faRoad, 13: faCloudRain, 14: faDroplet,
+  15: faSnowflake, 16: faMountain, 17: faWater, 18: faWind, 19: faCloud, 20: faEyeSlash,
+  21: faEyeSlash, 22: faEyeSlash, 23: faRoad, 24: faCloudRain, 25: faRoad, 26: faDroplet,
+  27: faRoad, 28: faSnowflake, 29: faWind, 30: faEye, 31: faWater, 32: faSnowflake,
+};
+
 // Styling
 import './EventPanel.scss';
 
@@ -286,6 +308,17 @@ export default function EventPanel(props) {
             <div className="popup__content__shadow-box">
               {eventData.restriction_items.map(item =>
                 <p key={item} className="icon-item"><FontAwesomeIcon icon={faTriangleExclamation} />{item}</p>
+              )}
+            </div>
+          </div>
+        }
+
+        {eventData.conditions?.length > 0 &&
+          <div className="popup__content__description">
+            <p>Conditions</p>
+            <div className="popup__content__shadow-box">
+              {eventData.conditions.map(item =>
+                <p key={item.id} className="icon-item"><FontAwesomeIcon icon={CONDITION_ICONS[item.id] || faIcicles} />{item.label}</p>
               )}
             </div>
           </div>

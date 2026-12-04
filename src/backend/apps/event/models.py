@@ -56,6 +56,7 @@ class Event(ExportModelOperationsMixin('event'), BaseModel):
     # RIDE details, lists as sent by RIDE
     impacts = models.JSONField(default=list, blank=True)
     restrictions = models.JSONField(default=list, blank=True)
+    conditions = models.JSONField(default=list, blank=True)
     schedules = models.JSONField(default=list, blank=True)
     delay_amount = models.PositiveIntegerField(default=0)
     delay_unit = models.CharField(max_length=16, default='minutes')

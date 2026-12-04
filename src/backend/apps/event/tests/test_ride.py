@@ -23,6 +23,7 @@ RIDE_EVENT = {
     "details": {"direction": "Eastbound", "severity": "Major", "situation": 160},
     "impacts": [{"id": 1, "label": "Closed", "closed": True}],
     "restrictions": [{"id": 2, "label": "Speed limit", "text": "50 km/h"}],
+    "conditions": [{"id": 1, "label": "Black ice"}],
     "delays": {"amount": 20, "unit": "minutes"},
     "additional": "Use alternate route.",
     "external": {"url": "https://example.com/info"},
@@ -92,6 +93,7 @@ class TestGetRideEvents(BaseTest):
         assert event["timezone"] == "America/Vancouver"
         assert event["impacts"] == [{"id": 1, "label": "Closed", "closed": True}]
         assert event["restrictions"] == [{"id": 2, "label": "Speed limit", "text": "50 km/h"}]
+        assert event["conditions"] == [{"id": 1, "label": "Black ice"}]
         assert event["schedules"] == []
         assert event["delay_amount"] == 20
         assert event["delay_unit"] == "minutes"

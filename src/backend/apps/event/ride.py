@@ -154,6 +154,7 @@ def get_ride_event_data(data, ride_fields):
         'end': end_time,
         'impacts': data.get('impacts') or [],
         'restrictions': data.get('restrictions') or [],
+        'conditions': data.get('conditions') or [],
         'schedules': timing.get('schedules') or [],
         'delay_amount': delays.get('amount') or 0,
         'delay_unit': delays.get('unit') or 'minutes',

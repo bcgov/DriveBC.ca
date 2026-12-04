@@ -233,6 +233,10 @@ def get_restriction_items(event):
     return [f"{item.get('label', '')} {item.get('text') or ''}".strip() for item in event.restrictions or []]
 
 
+def get_condition_items(event):
+    return [item.get('label', '') for item in event.conditions or []]
+
+
 # "For N km" on extents; RIDE sends no length
 # TODO: populate and send this from RIDE
 def get_location_length(event):

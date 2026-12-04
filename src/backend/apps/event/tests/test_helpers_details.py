@@ -1,6 +1,7 @@
 import datetime
 
 from apps.event.helpers import (
+    get_condition_items,
     get_in_effect_items,
     get_schedule_text,
     get_traffic_impact_items,
@@ -52,3 +53,9 @@ class EventDetailHelpersTest(SimpleTestCase):
         event = Event(delay_amount=2, delay_unit='hours', impacts=[{'label': 'Both lanes closed'}])
 
         assert get_traffic_impact_items(event) == ['Estimated 2 hour delay', 'Both lanes closed']
+
+    def test_condition_items(self):
+        event = Event(conditions=[{'id': 1, 'label': 'Black ice'}, {'id': 28, 'label': 'Snowing'}])
+
+        assert get_condition_items(event) == ['Black ice', 'Snowing']
+        assert get_condition_items(Event()) == []
