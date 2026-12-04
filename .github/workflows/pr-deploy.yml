@@ -172,7 +172,9 @@ jobs:
           ./infrastructure/main \
           --set-string django.image.tag="$PR_IMAGE_TAG" \
           --set-string django.deployment.frontendBaseUrl="${PREVIEW_URL}/" \
+          --set-string django.deployment.redisHost="${PR_RELEASE}-redis" \
           --set-string tasks.image.tag="$PR_IMAGE_TAG" \
+          --set-string tasks.deployment.redisHost="${PR_RELEASE}-redis" \
           --set-string image-consumer.image.tag="$PR_IMAGE_TAG" \
           --set-string static.image.tag="$PR_IMAGE_TAG" \
           --set-string redis.image.tag="$PR_IMAGE_TAG" \
@@ -219,7 +221,8 @@ jobs:
         BODY="$(printf '%s\n' \
           "OpenShift URLs for the PR Deployment:" \
           "- App Route: ${PREVIEW_URL}/" \
-          "- Django Admin: ${PREVIEW_URL}/admin/" \
+          "- Django Admin: ${PREVIEW_URL}/drivebc-admin/" \
+          "- Wagtail CMS: ${PREVIEW_URL}/drivebc-cms/" \
           "- Pods: ${CONSOLE}/k8s/ns/${NAMESPACE}/pods?name=${PR_RELEASE}" \
           "- Helm Release: ${CONSOLE}/helm-releases/ns/${NAMESPACE}/release/${PR_RELEASE}")"
 

@@ -9,6 +9,7 @@ image:
 
 deployment:
   frontendBaseUrl: ""
+  redisHost: ""
   resources:
     requests:
       cpu: 50m
