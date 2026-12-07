@@ -1,18 +1,23 @@
 name: 1a. Build & Deploy to PR Branch
-# Builds a preview environment for same-repository PRs that are not drafts, have the
-# `Ready For Review` label, and do not have the `No Preview` label.
+# Builds a preview environment for open, same-repository PRs that have the `Preview` label.
+# Draft status does not matter.
 # It provisions a temporary PostGIS database, builds the application, deploys to OpenShift Gold,
-# posts the preview URL as a PR comment, and seeds admins and sample CMS pages. Adding
-# `No Preview` triggers teardown.
+# posts the preview URL as a PR comment, and seeds admins and sample CMS pages. Removing
+# `Preview` or closing the PR triggers teardown.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review, converted_to_draft]
+    # `labeled` is only acted on for `Preview`; other label changes do not affect the preview.
+    types: [opened, synchronize, reopened, labeled]
 
 concurrency:
-  # Ineligible label/draft events must not compete with cleanup for the PR lock.
-  group: pr-env-${{ github.event.pull_request.number || github.ref_name }}${{ (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.draft || !contains(github.event.pull_request.labels.*.name, 'Ready For Review') || contains(github.event.pull_request.labels.*.name, 'No Preview')) && format('-skip-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+  # Shared with pr-cleanup.yml, so only one run touches a PR's environment at a time. A newer run
+  # waits instead of cancelling, because stopping Helm partway leaves the release locked. GitHub
+  # keeps only the newest waiting run, so the last event decides the outcome.
+  # Ineligible events (forks, closed PRs, no `Preview`, other labels being added) get their own
+  # group, so they never replace a waiting deploy or cleanup.
+  group: pr-env-${{ github.event.pull_request.number }}${{ !(github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.state == 'open' && contains(github.event.pull_request.labels.*.name, 'Preview') && (github.event.action != 'labeled' || github.event.label.name == 'Preview')) && format('-skip-{0}', github.run_id) || '' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -23,7 +28,13 @@ jobs:
   setup:
     runs-on: ubuntu-latest
     name: Setup Job to define outputs
-    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'Ready For Review') && !contains(github.event.pull_request.labels.*.name, 'No Preview')
+    # Same rule as the concurrency group above: same repository, still open, has the `Preview`
+    # label, and not the addition of some other label.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.state == 'open' &&
+      contains(github.event.pull_request.labels.*.name, 'Preview') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'Preview')
     outputs:
       environment_name: dev            # reuse the dev GitHub environment for vars/secrets
       helm_release_name: pr-${{ github.event.pull_request.number }}-drivebc
@@ -38,6 +49,8 @@ jobs:
   build-and-push:
     needs: [setup]
     runs-on: ubuntu-latest
+    # Later runs for the PR wait for this one, so a hung job must not hold them for the 6 hour default.
+    timeout-minutes: 30
     name: Build & Push ${{ matrix.name }} Image
     environment: ${{ needs.setup.outputs.environment_name }}
     strategy:
@@ -45,6 +58,7 @@ jobs:
         include:
           - name: Django
             image_name: bcgov/drivebc-django
+            cache_scope: django
             dockerfile: ./compose/backend/Dockerfile
             build_args: |
               DEBUG_BUILD=true
@@ -52,6 +66,7 @@ jobs:
             needs_fontawesome: false
           - name: Static
             image_name: bcgov/drivebc-static
+            cache_scope: static
             dockerfile: ./compose/frontend/StaticBuild
             build_args: |
               DEBUG_BUILD=true
@@ -59,6 +74,7 @@ jobs:
             needs_fontawesome: true
           - name: Redis
             image_name: bcgov/drivebc-redis
+            cache_scope: redis
             dockerfile: ./compose/redis/Dockerfile
             build_args: |
               DEBUG_BUILD=true
@@ -99,13 +115,15 @@ jobs:
           build-args: ${{ matrix.build_args }}
           secrets: |
             ${{ matrix.needs_fontawesome && format('FONTAWESOME_PACKAGE_TOKEN={0}', secrets.FONTAWESOME_PACKAGE_TOKEN) || '' }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.cache_scope }}
+          cache-to: type=gha,scope=${{ matrix.cache_scope }},mode=max
 
   update-openshift-gold:
     needs: [setup, build-and-push]
     runs-on:
         group: Larger Runners - OpenShift Static-IP
+    # Above the total of the step timeouts below, so it only stops a hung job.
+    timeout-minutes: 45
     name: Deploy to Gold. Tag ${{ needs.setup.outputs.tag_for_helm }}
     environment:
       name: ${{ needs.setup.outputs.environment_name }}
@@ -158,54 +176,79 @@ jobs:
 
         oc rollout status "deployment/${DB_NAME}" --timeout=5m
 
-    - name: Deploy PR application
+    # A run stopped partway through Helm leaves the release pending or uninstalling, and every
+    # later upgrade fails with "another operation is in progress". The concurrency group means
+    # nothing else is using the release, so it is safe to remove. The database is retained.
+    - name: Remove interrupted application release
       env:
         PR: ${{ github.event.pull_request.number }}
+      run: |
+        RELEASE="$(helm list --pending --uninstalling --short --filter "^pr-${PR}-drivebc$")"
+        if [ -n "$RELEASE" ]; then
+          echo "Release ${RELEASE} was left by an interrupted run, removing it"
+          helm uninstall "$RELEASE" --wait --timeout 5m
+          oc wait pods -l "app.kubernetes.io/instance=pr-${PR}-drivebc" --for=delete --timeout=5m
+        else
+          echo "No interrupted release"
+        fi
+
+    - name: Deploy PR application
+      id: deploy
+      env:
+        PR: ${{ github.event.pull_request.number }}
+        PR_TITLE: ${{ github.event.pull_request.title }}
         PR_RELEASE: ${{ needs.setup.outputs.helm_release_name }}
         PR_DB_SECRET: pr-${{ github.event.pull_request.number }}-drivebc-db-connection
         PR_IMAGE_TAG: ${{ needs.setup.outputs.tag_for_helm }}
         PREVIEW_URL: ${{ needs.setup.outputs.openshift_gold_url }}
       run: |
+        RIDE_EVENT_API_URL="https://dev-ride.th.gov.bc.ca/api/events"
+        if [[ "$PR_TITLE" =~ RIDE[[:space:]]PR-([0-9]+) ]]; then
+          RIDE_EVENT_API_URL="https://pr-${BASH_REMATCH[1]}-ride.apps.gold.devops.gov.bc.ca/api/events"
+        fi
+        echo "ride_event_api_url=$RIDE_EVENT_API_URL" >> "$GITHUB_OUTPUT"
+
         # Route Nginx to this PR's Django service and keep browser API calls same-origin.
         # The PR RabbitMQ queue expires 90 minutes after its consumer disconnects.
         helm dependency update ./infrastructure/main
         helm upgrade --install "$PR_RELEASE" \
           -f ./infrastructure/main/values-${{ needs.setup.outputs.environment_name }}.yaml \
           ./infrastructure/main \
-          --set-string django.image.tag="$PR_IMAGE_TAG" \
+          --set django.apigateway.enabled=false \
+          --set-string django.deployment.env.postgresSecret="$PR_DB_SECRET" \
+          --set-string django.deployment.env.variables.RIDE_EVENT_API_URL="$RIDE_EVENT_API_URL" \
           --set-string django.deployment.frontendBaseUrl="${PREVIEW_URL}/" \
           --set-string django.deployment.redisHost="${PR_RELEASE}-redis" \
-          --set-string tasks.image.tag="$PR_IMAGE_TAG" \
-          --set-string tasks.deployment.redisHost="${PR_RELEASE}-redis" \
-          --set-string image-consumer.image.tag="$PR_IMAGE_TAG" \
-          --set-string static.image.tag="$PR_IMAGE_TAG" \
-          --set-string redis.image.tag="$PR_IMAGE_TAG" \
-          --set openshiftjobs.enabled=false \
-          --set-string django.nameOverride="${PR_RELEASE}-django" \
           --set-string django.fullnameOverride="${PR_RELEASE}-django" \
-          --set-string tasks.nameOverride="${PR_RELEASE}-tasks" \
-          --set-string tasks.fullnameOverride="${PR_RELEASE}-tasks" \
-          --set-string image-consumer.nameOverride="${PR_RELEASE}-image-consumer" \
-          --set-string image-consumer.fullnameOverride="${PR_RELEASE}-image-consumer" \
-          --set-string static.nameOverride="${PR_RELEASE}-static" \
-          --set-string static.fullnameOverride="${PR_RELEASE}-static" \
-          --set-string redis.nameOverride="${PR_RELEASE}-redis" \
-          --set-string redis.fullnameOverride="${PR_RELEASE}-redis" \
-          --set-string redis.serviceAccountName="dev-drivebc-redis" \
-          --set-string django.deployment.env.postgresSecret="$PR_DB_SECRET" \
-          --set-string tasks.deployment.env.postgresSecret="$PR_DB_SECRET" \
+          --set-string django.image.tag="$PR_IMAGE_TAG" \
+          --set-string django.nameOverride="${PR_RELEASE}-django" \
           --set-string image-consumer.deployment.env.postgresSecret="$PR_DB_SECRET" \
-          --set-string tasks.deployment.volumes.claimName="${PR_RELEASE}-django-app-images" \
-          --set-string image-consumer.deployment.volumes.claimName="${PR_RELEASE}-django-app-images" \
-          --set-string static.deployment.volumes.imagesClaimName="${PR_RELEASE}-django-app-images" \
           --set-string image-consumer.deployment.env.variables.RABBITMQ_QUEUE_NAME_OVERRIDE="pr-${PR}.consumer.drivebc.images" \
           --set-string image-consumer.deployment.env.variables.RABBITMQ_QUEUE_TTL_MS="5400000" \
           --set-string image-consumer.deployment.env.variables.S3_UPLOAD_ENABLED="false" \
-          --set django.apigateway.enabled=false \
+          --set-string image-consumer.deployment.volumes.claimName="${PR_RELEASE}-django-app-images" \
+          --set-string image-consumer.fullnameOverride="${PR_RELEASE}-image-consumer" \
+          --set-string image-consumer.image.tag="$PR_IMAGE_TAG" \
+          --set-string image-consumer.nameOverride="${PR_RELEASE}-image-consumer" \
+          --set openshiftjobs.enabled=false \
+          --set-string redis.fullnameOverride="${PR_RELEASE}-redis" \
+          --set-string redis.image.tag="$PR_IMAGE_TAG" \
+          --set-string redis.nameOverride="${PR_RELEASE}-redis" \
+          --set-string redis.serviceAccountName="dev-drivebc-redis" \
           --set-string static.deployment.env.variables.ENVIRONMENT="pr-${PR}" \
           --set-string static.deployment.env.variables.VITE_API_HOST_OVERRIDE="" \
+          --set-string static.deployment.volumes.imagesClaimName="${PR_RELEASE}-django-app-images" \
+          --set-string static.fullnameOverride="${PR_RELEASE}-static" \
+          --set-string static.image.tag="$PR_IMAGE_TAG" \
+          --set-string static.nameOverride="${PR_RELEASE}-static" \
           --set-string static.route.host="${PR_RELEASE}.apps.gold.devops.gov.bc.ca" \
           --set static.route.vanityurl.enabled=false \
+          --set-string tasks.deployment.env.postgresSecret="$PR_DB_SECRET" \
+          --set-string tasks.deployment.redisHost="${PR_RELEASE}-redis" \
+          --set-string tasks.deployment.volumes.claimName="${PR_RELEASE}-django-app-images" \
+          --set-string tasks.fullnameOverride="${PR_RELEASE}-tasks" \
+          --set-string tasks.image.tag="$PR_IMAGE_TAG" \
+          --set-string tasks.nameOverride="${PR_RELEASE}-tasks" \
           --wait --timeout 15m
 
     - name: Post preview URLs to PR
@@ -217,6 +260,7 @@ jobs:
         PREVIEW_URL: ${{ needs.setup.outputs.openshift_gold_url }}
         NAMESPACE: ${{ vars.OPENSHIFT_NAMESPACE }}
         REPO: ${{ github.repository }}
+        RIDE_EVENT_API_URL: ${{ steps.deploy.outputs.ride_event_api_url }}
       run: |
         # The heading identifies this comment; pr-cleanup.yml matches the same text to delete it.
         CONSOLE="https://console.apps.gold.devops.gov.bc.ca"
@@ -226,7 +270,13 @@ jobs:
           "- Django Admin: ${PREVIEW_URL}/drivebc-admin/" \
           "- Wagtail CMS: ${PREVIEW_URL}/drivebc-cms/" \
           "- Pods: ${CONSOLE}/k8s/ns/${NAMESPACE}/pods?name=${PR_RELEASE}" \
-          "- Helm Release: ${CONSOLE}/helm-releases/ns/${NAMESPACE}/release/${PR_RELEASE}")"
+          "- Helm Release: ${CONSOLE}/helm-releases/ns/${NAMESPACE}/release/${PR_RELEASE}" \
+          "- RIDE Events Feed: ${RIDE_EVENT_API_URL}/relevant" \
+          "" \
+          "PR Environment Information:" \
+          "- Admin Users: Admin users are set by the PR_ADMIN_EMAILS variable in GitHub Env Variables." \
+          "- Cam Images: Images come from the dev RabbitMQ queue which only has a subset of images that prod has. These images are not uploaded to S3 in the PR environment." \
+          "- Note: OpenShift Cronjobs for backups and log cleanup are disabled in the PR environment.")"
 
         # Only update comments posted by this workflow; never edit a human-authored comment.
         COMMENT_ID="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
@@ -291,3 +341,38 @@ jobs:
         if [ "$SEEDED" != "true" ]; then
           oc annotate "$DB_DEPLOYMENT" drivebc.gov.bc.ca/sample-pages-seeded=true --overwrite
         fi
+
+    - name: Populate PR feed data
+      env:
+        PR: ${{ github.event.pull_request.number }}
+        PR_RELEASE: ${{ needs.setup.outputs.helm_release_name }}
+        PR_IMAGE_TAG: ${{ needs.setup.outputs.tag_for_helm }}
+      run: |
+        DB_DEPLOYMENT="deployment/pr-${PR}-drivebc-db"
+        POPULATED="$(oc get "$DB_DEPLOYMENT" -o jsonpath='{.metadata.annotations.drivebc\.gov\.bc\.ca/initial-feed-data-populated}')"
+        if [ "$POPULATED" = "true" ]; then
+          echo "Initial feed data already populated for PR ${PR}; skipping"
+          exit 0
+        fi
+
+        SELECTOR="app.kubernetes.io/name=${PR_RELEASE}-django,app.kubernetes.io/instance=${PR_RELEASE}"
+        POD=""
+        for _ in $(seq 1 30); do
+          POD="$(oc get pods -l "$SELECTOR" -o json | jq -r --arg tag ":${PR_IMAGE_TAG}" \
+            '[.items[] | select(.metadata.deletionTimestamp == null and .status.phase == "Running" and (.spec.containers[0].image | endswith($tag)))][0].metadata.name // empty')"
+          [ -n "$POD" ] && break
+          sleep 10
+        done
+        if [ -z "$POD" ]; then
+          echo "No running django pod with image tag ${PR_IMAGE_TAG}" >&2
+          exit 1
+        fi
+
+        oc exec "pod/${POD}" -- sh -c '
+          set -e
+          . /vault/secrets/secrets.env
+          export REDIS_HOST="$1"
+          python manage.py populate_initial_feed_data
+        ' sh "${PR_RELEASE}-redis"
+
+        oc annotate "$DB_DEPLOYMENT" drivebc.gov.bc.ca/initial-feed-data-populated=true --overwrite

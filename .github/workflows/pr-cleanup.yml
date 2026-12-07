@@ -1,11 +1,11 @@
 name: Cleanup PR Environment
 # Tears down the PR application and temporary database, and deletes the preview URL comment,
-# when the PR is closed, converted to a draft, or given the `No Preview` label.
+# when the `Preview` label is removed or the PR is closed.
 # It can also be run manually with a PR number.
 
 on:
   pull_request:
-    types: [closed, converted_to_draft, labeled]
+    types: [closed, unlabeled]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -14,9 +14,10 @@ on:
         type: number
 
 # Same group as the deploy workflow, so cleanup waits for any in-flight deploy
-# instead of racing it. cancel-in-progress is false so the cleanup is never cancelled.
+# instead of racing it, and a later deploy waits for the cleanup.
+# Removing a label other than Preview gets its own group, so it never replaces a waiting run.
 concurrency:
-  group: pr-env-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
+  group: pr-env-${{ github.event.pull_request.number || github.event.inputs.pr_number }}${{ github.event.action == 'unlabeled' && github.event.label.name != 'Preview' && format('-skip-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 permissions:
@@ -30,15 +31,17 @@ jobs:
   teardown:
     name: Remove PR ${{ github.event.pull_request.number || github.event.inputs.pr_number }} environment
     # Fork PRs never got an environment, so there is nothing to remove
-    # `labeled` fires for every label; only `No Preview` means "tear the preview down".
+    # `unlabeled` fires for every label; only `Preview` means "tear the preview down".
+    # Closing always runs, even without the label, in case an earlier cleanup failed.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
        (github.event.action == 'closed' ||
-        github.event.action == 'converted_to_draft' ||
-        (github.event.action == 'labeled' && github.event.label.name == 'No Preview')))
+        (github.event.action == 'unlabeled' && github.event.label.name == 'Preview')))
     runs-on:
       group: Larger Runners - OpenShift Static-IP
+    # Later runs for the PR wait for this one, so a hung cleanup must not hold them.
+    timeout-minutes: 20
     environment: dev
     steps:
       - name: Validate PR number
@@ -61,12 +64,16 @@ jobs:
       # App first, then the database it depends on
       - name: Uninstall application release
         run: |
-          RELEASE="$(helm list --all --short --filter "^pr-${PR}-drivebc$")"
+          RELEASE="$(helm list --deployed --failed --pending --uninstalling \
+            --short --filter "^pr-${PR}-drivebc$")"
           if [ -n "$RELEASE" ]; then
             helm uninstall "$RELEASE" --wait --timeout 5m
           else
             echo "Release pr-${PR}-drivebc not found, skipping"
           fi
+
+          # helm's --wait can return while pods are still shutting down
+          oc wait pods -l "app.kubernetes.io/instance=pr-${PR}-drivebc" --for=delete --timeout=5m
 
       - name: Remove PR database
         run: |
