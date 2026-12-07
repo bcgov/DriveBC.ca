@@ -291,3 +291,28 @@ jobs:
         if [ "$SEEDED" != "true" ]; then
           oc annotate "$DB_DEPLOYMENT" drivebc.gov.bc.ca/sample-pages-seeded=true --overwrite
         fi
+
+    - name: Populate PR feed data
+      env:
+        PR_RELEASE: ${{ needs.setup.outputs.helm_release_name }}
+        PR_IMAGE_TAG: ${{ needs.setup.outputs.tag_for_helm }}
+      run: |
+        SELECTOR="app.kubernetes.io/name=${PR_RELEASE}-django,app.kubernetes.io/instance=${PR_RELEASE}"
+        POD=""
+        for _ in $(seq 1 30); do
+          POD="$(oc get pods -l "$SELECTOR" -o json | jq -r --arg tag ":${PR_IMAGE_TAG}" \
+            '[.items[] | select(.metadata.deletionTimestamp == null and .status.phase == "Running" and (.spec.containers[0].image | endswith($tag)))][0].metadata.name // empty')"
+          [ -n "$POD" ] && break
+          sleep 10
+        done
+        if [ -z "$POD" ]; then
+          echo "No running django pod with image tag ${PR_IMAGE_TAG}" >&2
+          exit 1
+        fi
+
+        oc exec "pod/${POD}" -- sh -c '
+          set -e
+          . /vault/secrets/secrets.env
+          export REDIS_HOST="$1"
+          python manage.py populate_initial_feed_data
+        ' sh "${PR_RELEASE}-redis"
