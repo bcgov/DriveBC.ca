@@ -2,7 +2,8 @@ name: 1a. Build & Deploy to PR Branch
 # Builds a preview environment for same-repository PRs that are not drafts, have the
 # `Ready For Review` label, and do not have the `No Preview` label.
 # It provisions a temporary PostGIS database, builds the application, deploys to OpenShift Gold,
-# and posts the preview URL as a PR comment. Adding `No Preview` triggers teardown.
+# posts the preview URL as a PR comment, and seeds admins and sample CMS pages. Adding
+# `No Preview` triggers teardown.
 
 on:
   pull_request:
@@ -47,6 +48,7 @@ jobs:
             dockerfile: ./compose/backend/Dockerfile
             build_args: |
               DEBUG_BUILD=true
+              INCLUDE_SEED_DATA=true
             needs_fontawesome: false
           - name: Static
             image_name: bcgov/drivebc-static
@@ -237,4 +239,55 @@ jobs:
         else
           gh api -X POST "repos/${REPO}/issues/${PR}/comments" -f body="$BODY" > /dev/null
           echo "Posted preview comment"
+        fi
+
+    - name: Seed admins and sample CMS pages
+      # A seeding problem shouldn't fail a preview that deployed, or hide its links.
+      continue-on-error: true
+      env:
+        PR: ${{ github.event.pull_request.number }}
+        PR_RELEASE: ${{ needs.setup.outputs.helm_release_name }}
+        PR_IMAGE_TAG: ${{ needs.setup.outputs.tag_for_helm }}
+        PR_ADMIN_EMAILS: ${{ vars.PR_ADMIN_EMAILS }}
+      run: |
+        # helm --wait doesn't wait for the old pod to stop, and `oc exec deploy/...` can pick it,
+        # so exec into a running pod with this deploy's image.
+        SELECTOR="app.kubernetes.io/name=${PR_RELEASE}-django,app.kubernetes.io/instance=${PR_RELEASE}"
+        POD=""
+        for _ in $(seq 1 30); do
+          POD="$(oc get pods -l "$SELECTOR" -o json | jq -r --arg tag ":${PR_IMAGE_TAG}" \
+            '[.items[] | select(.metadata.deletionTimestamp == null and .status.phase == "Running" and (.spec.containers[0].image | endswith($tag)))][0].metadata.name // empty')"
+          [ -n "$POD" ] && break
+          sleep 10
+        done
+        if [ -z "$POD" ]; then
+          echo "No running django pod with image tag ${PR_IMAGE_TAG}" >&2
+          exit 1
+        fi
+
+        # Sample pages are added once per PR database, so pages testers delete stay deleted.
+        # The annotation goes away with the database when the preview is cleaned up.
+        # Admins are granted on every deploy.
+        DB_DEPLOYMENT="deployment/pr-${PR}-drivebc-db"
+        SEEDED="$(oc get "$DB_DEPLOYMENT" -o jsonpath='{.metadata.annotations.drivebc\.gov\.bc\.ca/sample-pages-seeded}')"
+        SEED_ARGS=()
+        if [ "$SEEDED" = "true" ]; then
+          echo "Sample pages already seeded; granting admins only"
+          SEED_ARGS=(--advisories 0 --bulletins 0)
+        fi
+
+        # The pod's command exports REDIS_HOST after sourcing Vault; do the same so seed_data
+        # clears this PR's caches, not dev's. PR_ADMIN_EMAILS replaces DRIVEBC_ADMIN_EMAILS
+        # from the dev Vault secret when it is set.
+        oc exec "pod/${POD}" -- sh -c '
+          set -e
+          . /vault/secrets/secrets.env
+          export REDIS_HOST="$1"
+          if [ -n "$2" ]; then export DRIVEBC_ADMIN_EMAILS="$2"; fi
+          shift 2
+          python manage.py seed_data "$@"
+        ' sh "${PR_RELEASE}-redis" "$PR_ADMIN_EMAILS" "${SEED_ARGS[@]}"
+
+        if [ "$SEEDED" != "true" ]; then
+          oc annotate "$DB_DEPLOYMENT" drivebc.gov.bc.ca/sample-pages-seeded=true --overwrite
         fi

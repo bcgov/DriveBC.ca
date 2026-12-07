@@ -136,8 +136,8 @@ instead. That needs working `BCEID_*` values.
 
 The command only exists in images built with `INCLUDE_SEED_DATA=true`. Dev
 builds pass it; test and UAT builds don't, and prod deploys the UAT image, so
-prod never has `seed_data` at all. Nothing runs it automatically on OpenShift.
-To use it on dev:
+prod never has `seed_data` at all. On OpenShift only PR previews run it
+automatically (see below). To use it on dev:
 
 1. Add `DRIVEBC_ADMIN_EMAILS` to the dev django secret in Vault
 2. Restart the django deployment on Gold. Pods only read Vault when they start
@@ -147,6 +147,18 @@ To use it on dev:
 
 Only set `DRIVEBC_ADMIN_EMAILS` for dev and local stacks. When it's empty, no
 admins are added.
+
+### PR previews
+
+PR preview images include the command, and every deploy runs it after posting
+the preview links. The first deploy to a PR's database adds the default sample
+pages; later deploys only grant admins, so sample pages a tester deletes stay
+deleted. A preview that's torn down and redeployed gets a new database and new
+sample pages. Admins come from the `PR_ADMIN_EMAILS` variable on the dev GitHub
+environment when it's set, otherwise from `DRIVEBC_ADMIN_EMAILS` in the dev
+Vault secret. Sign in with IDIR at `/drivebc-cms/` on the preview host.
+
+If seeding fails, the step shows the error but the deploy still succeeds.
 
 ## <a name="development-setup"></a>Development Setup
 
