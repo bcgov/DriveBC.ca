@@ -1,7 +1,8 @@
 import os
+import time
 from PIL import Image
 from unittest.mock import patch, MagicMock, AsyncMock, mock_open
-from datetime import datetime
+from datetime import datetime, timezone
 import io
 
 from aiormq import AMQPConnectionError
@@ -183,7 +184,7 @@ class TestVerifyImage(TestCase):
 
         self.assertFalse(result)
 
-class TestIsCameraPushedTooSoon(TestCase):
+class TestIsCameraPushedTooSoon(SimpleTestCase):
     @patch('apps.consumer.processor.ImageIndex')
     def test_returns_false_when_no_previous_image(self, mock_image_index):
         mock_image_index.objects.filter.return_value.order_by.return_value.first.return_value = None
@@ -191,9 +192,39 @@ class TestIsCameraPushedTooSoon(TestCase):
         import asyncio
 
         async def run_test():
-            return await is_camera_pushed_too_soon('1', '20260309120000000')
+            return await is_camera_pushed_too_soon(
+                '1', '20260309120000000', 'America/Vancouver'
+            )
 
         result = asyncio.run(run_test())
+
+        self.assertFalse(result)
+
+    @patch("apps.consumer.processor._get_latest_image")
+    @patch.dict(os.environ, {"SECONDS_BETWEEN_IMAGE_UPLOADS": "60"})
+    def test_five_minute_vancouver_interval_is_not_too_soon(self, mock_get_latest_image):
+        mock_get_latest_image.return_value = MagicMock(
+            timestamp=datetime(2026, 7, 7, 14, 55, tzinfo=timezone.utc)
+        )
+
+        if not hasattr(time, "tzset"):
+            self.skipTest("Test requires process timezone control")
+
+        previous_tz = os.environ.get("TZ")
+        try:
+            os.environ["TZ"] = "America/Edmonton"
+            time.tzset()
+            result = asyncio.run(
+                is_camera_pushed_too_soon(
+                    "13", "20260707080000000", "America/Vancouver"
+                )
+            )
+        finally:
+            if previous_tz is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = previous_tz
+            time.tzset()
 
         self.assertFalse(result)
 

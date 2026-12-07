@@ -718,7 +718,7 @@ def push_to_s3(image_bytes: bytes, camera_id: str, is_original: bool, timestamp:
             else:
                 logger.info(f"Original image saved to s3 at {key}")
 
-async def is_camera_pushed_too_soon(camera_id: str, timestamp: str):
+async def is_camera_pushed_too_soon(camera_id: str, timestamp: str, tz: str):
     image = await sync_to_async(_get_latest_image)(camera_id)
     if not image:
         return False
@@ -730,7 +730,9 @@ async def is_camera_pushed_too_soon(camera_id: str, timestamp: str):
 
     # parse pushed in timestamp
     dt_pushed_in = datetime.strptime(timestamp, "%Y%m%d%H%M%S%f")
-    dt_pushed_in_utc = dt_pushed_in.astimezone(ZoneInfo("UTC"))
+    dt_pushed_in_utc = dt_pushed_in.replace(
+        tzinfo=ZoneInfo(tz)
+    ).astimezone(ZoneInfo("UTC"))
 
     # convert to seconds
     millis_pushed_in = int(dt_pushed_in_utc.timestamp())
@@ -775,12 +777,12 @@ async def handle_image_message(camera_id: str, body: bytes, timestamp: str, came
         logger.warning(f"Camera {camera_id} not found in camera metadata cache, skipping.")
         return
 
-    camera_pushed_too_soon = await is_camera_pushed_too_soon(camera_id, timestamp)
+    tz = get_timezone(webcam)
+    camera_pushed_too_soon = await is_camera_pushed_too_soon(camera_id, timestamp, tz)
     if camera_pushed_too_soon:
         logger.warning(f"Camera {camera_id} pushed too soon, skipping.")
         return
 
-    tz = get_timezone(webcam)
     naive_dt = datetime.strptime(timestamp, "%Y%m%d%H%M%S%f")
     local_dt = naive_dt.replace(tzinfo=ZoneInfo(tz))
     utc_dt = local_dt.astimezone(ZoneInfo("UTC"))
