@@ -17,8 +17,22 @@ export const transformFeature = (feature, sourceCRS, targetCRS) => {
 // Mobile drawer default snap is 50% (Map.jsx snapPointRef)
 const MOBILE_DRAWER_FRACTION = 0.5;
 export const DESKTOP_PANEL_WIDTH = 390; // Map.scss .side-panel
-export const EXPANDED_CAMERA_PANEL_WIDTH = 1046; // Map.scss .popup--camera.expanded
+export const EXPANDED_CAMERA_PANEL_WIDTH = 1046; // Map.scss expanded side-panel
+// Matches margin-left + margin-right (1rem each) on expanded panel
+const EXPANDED_PANEL_MARGIN = 32;
+// Below this, expanded panel fills the map — no useful space to recenter into
+export const EXPANDED_CAMERA_RECENTER_MIN_WIDTH =
+  EXPANDED_CAMERA_PANEL_WIDTH + EXPANDED_PANEL_MARGIN; // 1078
 const FIT_MARGIN = 56; // keep endpoints off map edge
+
+// Matches Map.scss: min(1046px, calc(100% - 2rem))
+export const getExpandedCameraPanelWidth = (mapWidth) => {
+  if (!mapWidth) {
+    return EXPANDED_CAMERA_PANEL_WIDTH;
+  }
+
+  return Math.min(EXPANDED_CAMERA_PANEL_WIDTH, mapWidth - EXPANDED_PANEL_MARGIN);
+};
 
 // Center of the map area beside a left-side panel (panel overlays the map)
 export const getPanelAnchorXFraction = (mapWidth, panelWidth) => {

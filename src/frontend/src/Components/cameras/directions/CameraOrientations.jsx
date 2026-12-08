@@ -18,8 +18,8 @@ export default function CameraOrientations(props) {
   /* Setup */
   // Misc
   const smallScreen = useMediaQuery('only screen and (max-width: 575px)');
-  const inBetweenScreen = useMediaQuery('only screen and (min-width: 576px) and (max-width: 1199px)');
-  const xXLargeScreen = useMediaQuery('only screen and (min-width : 1200px)');
+  const inBetweenScreen = useMediaQuery('only screen and (min-width: 576px) and (max-width: 767px)');
+  const largeScreen = useMediaQuery('only screen and (min-width: 768px)');
 
   // Props
   const { camData, loadCamDetails, slidesPerView } = props;
@@ -37,7 +37,7 @@ export default function CameraOrientations(props) {
     : (
       ((camData.camGroup.length < 3) && smallScreen) ||
       ((camData.camGroup.length < 4) && inBetweenScreen) ||
-      xXLargeScreen
+      largeScreen
     );
   const perPane = (useFixedSlides || showCompactLayout) ? 2 : 3;
 
