@@ -74,17 +74,20 @@ def get_ride_events():
 
         serializer_cls = RIDEChainupSerializer if data['type'] == 'CHAIN_UP' else RIDEEventSerializer
         serializer = serializer_cls(data=data)
-        serializer.is_valid(raise_exception=False)
+        try:
+            # One malformed event must not block the rest from importing
+            if not serializer.is_valid(raise_exception=False):
+                logger.warning(f'error while serializing ride event data for id {eid}')
+                continue
 
-        if len(serializer.errors):
-            logger.warning(f'error while serializing ride event data for id {eid}')
-            continue
+            if data['type'] == 'CHAIN_UP':
+                events.append(serializer.validated_data)
 
-        if data['type'] == 'CHAIN_UP':
-            events.append(serializer.validated_data)
+            else:
+                events.append(get_ride_event_data(data, serializer.validated_data))
 
-        else:
-            events.append(get_ride_event_data(data, serializer.validated_data))
+        except Exception:
+            logger.exception(f'error while parsing ride event data for id {eid}')
 
     return events
 
@@ -232,15 +235,20 @@ class RIDEChainupSerializer(RIDEEventSerializer):
         chainup = data.get('chainup') or {}
         description = chainup.get('description') or ''
         name = chainup.get('name') or ''
-        highway = description.split(', ')[0]
-        highway_description = description.split(', ')[1]
+
+        # Imported chain-ups: "Highway 20, between ..."
+        # Map setup ones are free text
+        highway, _, highway_description = description.partition(', ')
+        if not highway_description:
+            highway, highway_description = name.split(', ')[0], description
+
         payload['description'] = 'Commercial chain up in effect ' + highway_description + '.'
         payload['route_from'] = name
         payload['route_to'] = ''  # Unused on FE
 
-        # RIDE hardcodes details.direction to empty/NONE for chain-ups; direction
-        # is encoded in route_from (e.g. "Highway 20, Westbound, Heckman Pass ...").
-        payload['direction'] = parse_direction_from_text(payload['route_from'])
+        # Imported chain-up: direction derived from names
+        # Map setup ones are pulled directly
+        payload['direction'] = parse_direction_from_text(payload['route_from'], chainup.get('direction'))
 
         res = super().to_internal_value(payload)
         res['route_at'] = highway

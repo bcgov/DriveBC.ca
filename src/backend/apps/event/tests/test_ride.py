@@ -170,6 +170,34 @@ class TestGetRideEvents(BaseTest):
         assert event["route_from"] == (
             "Highway 20, Westbound, Heckman Pass 97km west of Bella Coola"
         )
+        assert event["route_at"] == "Highway 20"
+        assert event["description"] == (
+            "Commercial chain up in effect between Rainbow Range Trailhead and Elsey Road (Anahim Lake)."
+        )
+
+    def test_map_setup_chainup_free_text_description(self):
+        # Map setup chain-ups have free-text descriptions and their own direction
+        events = self.get_events([
+            ride_event(
+                id="RIDE-CHAINUP",
+                type="CHAIN_UP",
+                details={"severity": "Minor", "direction": ""},
+                chainup={"name": "Highway 3, Kootenay Pass", "description": "Summit area", "direction": "EASTBOUND"},
+            ),
+            ride_event(id="RIDE-OK"),
+        ])
+
+        assert [e["id"] for e in events] == ["RIDE-CHAINUP", "RIDE-OK"]
+        chainup = events[0]
+        assert chainup["description"] == "Commercial chain up in effect Summit area."
+        assert chainup["route_at"] == "Highway 3"
+        assert chainup["direction"] == EVENT_DIRECTION.EAST
+
+    def test_parse_error_does_not_block_other_events(self):
+        with patch("apps.event.ride.get_ride_event_data", side_effect=[IndexError, {"id": "RIDE-OK"}]):
+            events = self.get_events([ride_event(id="RIDE-BAD"), ride_event(id="RIDE-OK")])
+
+        assert events == [{"id": "RIDE-OK"}]
 
 
 class TestPopulateRideEvents(BaseTest):
