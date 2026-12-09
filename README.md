@@ -7,6 +7,7 @@ The DriveBC application is composed of several [Docker](https://www.docker.com/)
 
 - [Quickstart](#quickstart)
 - [Environment configuration](#environment-configuration)
+- [Sample data](#sample-data)
 - [Development setup](#development-setup)
   - [Prerequisites](#prerequisites)
   - [Pre-commit](#pre-commit) hooks
@@ -25,6 +26,7 @@ The DriveBC application is composed of several [Docker](https://www.docker.com/)
    - Backend at http://localhost:8000/, returns 404 as the root url does not serve anything
    - API endpoints at http://localhost:8000/api/*/, i.e. http://localhost:8000/api/webcams/
    - Django admin: http://localhost:8000/drivebc-admin/, use username/password set in .env for login
+   - Wagtail CMS: http://localhost:8000/drivebc-cms/, same login. Starting the stack adds sample advisories and bulletins, see [Sample data](#sample-data)
 
 <a name="first-asterisk"></a>** You will need to install or update to WSL 2 on Windows (wsl --install or wsl --update)
 
@@ -47,6 +49,7 @@ Django:
 - `DJANGO_SUPERUSER_USERNAME` - Django superuser username
 - `DJANGO_SUPERUSER_EMAIL` - Django superuser email
 - `DJANGO_SUPERUSER_PASSWORD` - Django superuser password
+- `DRIVEBC_ADMIN_EMAILS` - Optional, local and dev only. Comma-separated emails that `seed_data` makes admins, see [Sample data](#sample-data)
 - `DJANGO_CSRF_COOKIE_SECURE`[**](#second-asterisk) - See Django [documentation](https://docs.djangoproject.com/en/4.2/ref/settings/#csrf-cookie-secure), set to "false" for development
 - `DJANGO_SECURE_SSL_REDIRECT`[**](#second-asterisk) - See Django [documentation](https://docs.djangoproject.com/en/4.2/ref/settings/#secure-ssl-redirect), set to "false" for development
 - `DJANGO_SESSION_COOKIE_SECURE`[**](#second-asterisk) - See Django [documentation](https://docs.djangoproject.com/en/4.2/ref/settings/#session-cookie-secure), set to "false" for development
@@ -71,6 +74,91 @@ Node:
 
 <a name="third-asterisk"></a>** You may run into host/port conflicts with different Postgres or Redis instances if you use 'localhost' and default ports.
 To work around this, set the hosts to the name of the instances i.e. DB_HOST=db REDIS_HOST=redis, or  use a different host port in the docker compose file i.e. "8080:5432" for postgres.
+
+## <a name="sample-data"></a>Sample data
+
+A fresh database has no CMS content, and the superuser from `.env` sees an
+empty CMS menu. `seed_data` fixes both. The local stack runs it every time the
+`django` container starts, so after pulling this change rebuild the image once
+(`docker-compose up -d --build`). Run it again yourself with:
+
+```bash
+make seed args="--clear --emergency-alert"
+```
+
+With the defaults you get:
+
+- 5 sample advisories with areas on the map, one of them updated
+- 3 sample bulletins sharing one sample image, one of them updated
+- the `DJANGO_SUPERUSER_USERNAME` superuser in the Moderators group, so it sees
+  the CMS menu (not when `FORCE_IDIR_AUTHENTICATION` is on, which keeps that
+  login out anyway)
+- an admin for each email in `DRIVEBC_ADMIN_EMAILS`
+
+Sample pages have titles starting "Sample", slugs starting `sample-` and are
+published without sending notifications. A rerun skips what's already there.
+
+| Option | What it does |
+|--------|--------------|
+| `--advisories`, `--bulletins` | How many sample advisories and bulletins (default 5 and 3, 0 for none) |
+| `--emergency-alert` | Also publish a sample emergency alert with a detail page. It shows on every page of the site and only one alert can exist, so it's off by default and skipped if another alert exists |
+| `--clear` | First delete the sample pages, any pages added under them, and the sample image. Other pages and users are left alone |
+
+`--clear` without `--emergency-alert` removes the sample alert. Each run is a
+single transaction, and a run that fails leaves no sample pages behind.
+
+### Admins
+
+Testers can be admins under their own IDIRs: list their IDIR emails in
+`DRIVEBC_ADMIN_EMAILS`, comma-separated, for example
+`jane.smith@gov.bc.ca,john.doe@gov.bc.ca`, and each run makes them superusers
+in the Moderators group. DriveBC links a sign-in to the user with the same
+email, so:
+
+- someone who has signed in with IDIR before keeps their user
+- someone who hasn't gets a user named `<email>@azureidir` with no password,
+  which their first IDIR sign-in takes over
+- an email whose sign-in would go to a user that isn't an IDIR user, such as
+  the `.env` superuser, is skipped with a warning. Use a different address for
+  `DJANGO_SUPERUSER_EMAIL`
+
+The email has to be exactly what IDIR sends, or the first sign-in creates a
+second, ordinary user. Removing an email from the list doesn't take the rights
+away: run `python manage.py user <email> -nsu -ns` and take the user out of
+Moderators in the Django admin.
+
+These admins have no password. When `FORCE_IDIR_AUTHENTICATION` is off, as it
+is locally, the admin and CMS only show password forms, so sign in through
+http://localhost:8000/accounts/oidc/idir/login/?process=login&next=%2Fdrivebc-cms%2F&auth_params=kc_idp_hint=azureidir
+instead. That needs working `BCEID_*` values.
+
+### Dev
+
+The command only exists in images built with `INCLUDE_SEED_DATA=true`. Dev
+builds pass it; test and UAT builds don't, and prod deploys the UAT image, so
+prod never has `seed_data` at all. On OpenShift only PR previews run it
+automatically (see below). To use it on dev:
+
+1. Add `DRIVEBC_ADMIN_EMAILS` to the dev django secret in Vault
+2. Restart the django deployment on Gold. Pods only read Vault when they start
+3. In a django pod terminal on Gold (not GoldDR, whose database is read-only), run
+   `. /vault/secrets/secrets.env && python manage.py seed_data`. Add
+   `--advisories 0 --bulletins 0` to add admins without sample pages
+
+Only set `DRIVEBC_ADMIN_EMAILS` for dev and local stacks. When it's empty, no
+admins are added.
+
+### PR previews
+
+PR preview images include the command, and every deploy runs it after posting
+the preview links. The first deploy to a PR's database adds the default sample
+pages; later deploys only grant admins, so sample pages a tester deletes stay
+deleted. A preview that's torn down and redeployed gets a new database and new
+sample pages. Admins come from the `PR_ADMIN_EMAILS` variable on the dev GitHub
+environment when it's set, otherwise from `DRIVEBC_ADMIN_EMAILS` in the dev
+Vault secret. Sign in with IDIR at `/drivebc-cms/` on the preview host.
+
+If seeding fails, the step shows the error but the deploy still succeeds.
 
 ## <a name="development-setup"></a>Development Setup
 

@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-.PHONY: help down
+.PHONY: help up down seed
 ARCH := $(shell uname -m)
 
 help: ## This help.
@@ -18,3 +18,6 @@ up: ## Bring up containers
 down: ## Stop and remove containers and volumes
 	@echo 'Removing containers and volumes...'
 	docker-compose down -v
+
+seed: ## Add admin users and sample advisories and bulletins: make seed args="--clear --emergency-alert"
+	docker-compose exec django python manage.py seed_data $(args)

@@ -1,4 +1,4 @@
-name: 1. Build & Deploy to Dev
+name: 1b. Build & Deploy to Dev
 #Will automatically run on a push to main, but can also be run manually
 
 on:
@@ -48,6 +48,7 @@ jobs:
             dockerfile: ./compose/backend/Dockerfile
             build_args: |
               DEBUG_BUILD=true
+              INCLUDE_SEED_DATA=true
             needs_fontawesome: false
           - name: Static
             image_name: bcgov/drivebc-static
