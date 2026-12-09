@@ -212,7 +212,6 @@ export default function DriveBCMap(props) {
   const scaleLineRef = useRef();
   // Survives OL click-handler closure; CamPanel keeps this in sync
   const cameraPanelExpandedRef = useRef(false);
-  const [cameraPanelExpanded, setCameraPanelExpanded] = useState(false);
 
   // Initialization flags
   const isInitialMountLocation = useRef();
@@ -486,7 +485,6 @@ export default function DriveBCMap(props) {
   const handleCameraPanelExpandState = useCallback((expanded) => {
     const next = !!expanded;
     cameraPanelExpandedRef.current = next;
-    setCameraPanelExpanded(next);
     // Expanded camera panel overlaps the filters menu — close it
     if (next) {
       setOpenTabs(false);
@@ -1255,7 +1253,7 @@ export default function DriveBCMap(props) {
       {!!openPanel && largeScreen &&
         <div
           ref={panel}
-          className={`side-panel ${openPanel ? 'open' : ''} ${cameraPanelExpanded ? 'expanded' : ''} ${selectedRoute ? 'has-route' : ''} ${selectedRoute && showRouteObjs ? 'with-back-btn' : ''}`}>
+          className={`side-panel ${openPanel ? 'open' : ''} ${selectedRoute ? 'has-route' : ''} ${selectedRoute && showRouteObjs ? 'with-back-btn' : ''}`}>
 
           {clickedFeature && smallScreen &&
             <button
