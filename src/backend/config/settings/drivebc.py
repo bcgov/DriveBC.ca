@@ -9,6 +9,10 @@ environ.Env.read_env(BASE_DIR / '.env', overwrite=True)
 
 DEV_ENVIRONMENT = env.get_value("DEV_ENVIRONMENT", default=False)
 
+# Emails that seed_data makes superusers, for local stacks and dev.
+# Leave unset everywhere else.
+DRIVEBC_ADMIN_EMAILS = env.list("DRIVEBC_ADMIN_EMAILS", default=[])
+
 # Image Settings
 DRIVEBC_IMAGE_BASE_URL = env("DRIVEBC_IMAGE_BASE_URL")
 
