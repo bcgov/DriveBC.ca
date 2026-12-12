@@ -1,6 +1,6 @@
 dependencies:
 - name: backup-storage
   repository: https://bcgov.github.io/helm-charts
-  version: 0.1.18
-digest: sha256:0e0c30e06b5ab7d8c56738abdd26d46878aa21b280ba6d737a27d84f9b59cd34
-generated: "2026-05-01T09:34:17.53662-07:00"
+  version: 0.1.19
+digest: sha256:710788464de3632712147b820668fbbf7f74604de1329b39628a4365f0391a4c
+generated: "2026-12-12T08:00:05.513103617Z"
