@@ -20,7 +20,7 @@ RIDE_EVENT = {
     "description": "Highway 1 eastbound. Vehicle incident.",
     "created": "2026-10-01T17:00:00Z",
     "last_updated": "2026-10-01T18:00:00.123456Z",
-    "details": {"direction": "Eastbound", "severity": "Major", "situation": 144},
+    "details": {"direction": "Eastbound", "severity": "Major", "situation": 144, "situation_name": "Vehicle incident"},
     "impacts": [{"id": 1, "label": "Closed", "closed": True}],
     "restrictions": [{"id": 2, "label": "Speed limit", "text": "50 km/h"}],
     "conditions": [{"id": 1, "label": "Black ice"}],
@@ -77,6 +77,7 @@ class TestGetRideEvents(BaseTest):
         assert event["description"] == "Highway 1 eastbound. Vehicle incident."
         assert event["event_type"] == EVENT_TYPE.INCIDENT
         assert event["event_sub_type"] == EVENT_SUB_TYPE.HAZARD
+        assert event["situation_name"] == "Vehicle incident"
         assert event["status"] == "ACTIVE"
         assert event["severity"] == "MAJOR"
         assert event["direction"] == EVENT_DIRECTION.EAST
@@ -234,10 +235,10 @@ class TestPopulateRideEvents(BaseTest):
     def test_backfills_details_without_notifying(self, mock_requests_get, mock_queue):
         # 160, ferry safety inspection; stored as HAZARD before DBC22-7469
         mock_requests_get.return_value = ride_http_response([
-            ride_event(details={**RIDE_EVENT["details"], "situation": 160}),
+            ride_event(details={**RIDE_EVENT["details"], "situation": 160, "situation_name": "Safety inspection"}),
         ])
         populate_all_event_data()
-        Event.objects.filter(id="RIDE-A").update(impacts=[], additional="", event_sub_type="HAZARD")
+        Event.objects.filter(id="RIDE-A").update(impacts=[], additional="", event_sub_type="HAZARD", situation_name="")
         mock_queue.reset_mock()
 
         populate_all_event_data()
@@ -246,4 +247,5 @@ class TestPopulateRideEvents(BaseTest):
         assert event.impacts == [{"id": 1, "label": "Closed", "closed": True}]
         assert event.additional == "Use alternate route."
         assert event.event_sub_type == ""
+        assert event.situation_name == "Safety inspection"
         assert not any(call.args[0] for call in mock_queue.call_args_list)
