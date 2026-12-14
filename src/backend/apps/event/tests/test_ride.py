@@ -20,7 +20,7 @@ RIDE_EVENT = {
     "description": "Highway 1 eastbound. Vehicle incident.",
     "created": "2026-10-01T17:00:00Z",
     "last_updated": "2026-10-01T18:00:00.123456Z",
-    "details": {"direction": "Eastbound", "severity": "Major", "situation": 160},
+    "details": {"direction": "Eastbound", "severity": "Major", "situation": 144},
     "impacts": [{"id": 1, "label": "Closed", "closed": True}],
     "restrictions": [{"id": 2, "label": "Speed limit", "text": "50 km/h"}],
     "conditions": [{"id": 1, "label": "Black ice"}],
@@ -76,7 +76,7 @@ class TestGetRideEvents(BaseTest):
         assert event["id"] == "RIDE-A"
         assert event["description"] == "Highway 1 eastbound. Vehicle incident."
         assert event["event_type"] == EVENT_TYPE.INCIDENT
-        assert event["event_sub_type"] == ""  # 160, ferry safety inspection
+        assert event["event_sub_type"] == EVENT_SUB_TYPE.HAZARD
         assert event["status"] == "ACTIVE"
         assert event["severity"] == "MAJOR"
         assert event["direction"] == EVENT_DIRECTION.EAST
@@ -114,6 +114,19 @@ class TestGetRideEvents(BaseTest):
         ])
 
         assert [e["id"] for e in events] == ["RIDE-OK"]
+
+    def test_incident_sub_type(self):
+        # Ferry situations with a 'NULL' subtype in RIDE reference data get none; unmatched defaults to HAZARD
+        events = self.get_events([
+            ride_event(id="RIDE-1", details={"situation": 144}),
+            ride_event(id="RIDE-2", details={"situation": 160}),
+            ride_event(id="RIDE-3", details={"situation": 265}),
+            ride_event(id="RIDE-4", details={"situation": 0}),
+        ])
+
+        assert [e["event_sub_type"] for e in events] == [
+            EVENT_SUB_TYPE.HAZARD, "", "", EVENT_SUB_TYPE.HAZARD
+        ]
 
     def test_planned_event_sub_type(self):
         # Matched situation wins; PLANNED_EVENT only when unmatched
@@ -219,7 +232,10 @@ class TestPopulateRideEvents(BaseTest):
     @patch("apps.event.tasks.queue_event_notifications")
     @patch("apps.event.ride.requests.get")
     def test_backfills_details_without_notifying(self, mock_requests_get, mock_queue):
-        mock_requests_get.return_value = ride_http_response([ride_event()])
+        # 160, ferry safety inspection; stored as HAZARD before DBC22-7469
+        mock_requests_get.return_value = ride_http_response([
+            ride_event(details={**RIDE_EVENT["details"], "situation": 160}),
+        ])
         populate_all_event_data()
         Event.objects.filter(id="RIDE-A").update(impacts=[], additional="", event_sub_type="HAZARD")
         mock_queue.reset_mock()

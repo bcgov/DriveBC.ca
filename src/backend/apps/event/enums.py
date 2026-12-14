@@ -123,7 +123,7 @@ EVENT_UPDATE_FIELDS = [
     'end',
 ]
 
-# RIDE-only details; absent from chain-up data
+# RIDE-only details, backfilled on existing events without notifying; chain-ups only set event_sub_type ('')
 EVENT_DETAIL_FIELDS = [
     'event_sub_type',
     'impacts',
