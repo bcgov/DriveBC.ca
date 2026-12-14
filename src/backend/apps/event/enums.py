@@ -125,6 +125,7 @@ EVENT_UPDATE_FIELDS = [
 
 # RIDE-only details; absent from chain-up data
 EVENT_DETAIL_FIELDS = [
+    'event_sub_type',
     'impacts',
     'restrictions',
     'conditions',

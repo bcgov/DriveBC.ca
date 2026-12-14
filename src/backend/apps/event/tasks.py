@@ -45,7 +45,7 @@ PCT_START = datetime.datetime(2026, 11, 1, 9, tzinfo=datetime.timezone.utc)
 
 # event fields kept for change highlights and cleared emails
 EVENT_STATE_FIELDS = [
-    'id', 'description', 'event_type', 'event_sub_type', 'status', 'severity', 'closed',
+    'id', 'description', 'event_type', 'status', 'severity', 'closed',
     'direction', 'location', 'route_at', 'route_from', 'route_to', 'highway_segment_names',
     'location_description', 'closest_landmark', 'next_update', 'first_created', 'last_updated',
     'start', 'end', 'schedule', 'timezone', 'display_category', *EVENT_DETAIL_FIELDS,
