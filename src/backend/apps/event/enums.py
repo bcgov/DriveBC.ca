@@ -134,6 +134,7 @@ EVENT_DETAIL_FIELDS = [
     'delay_unit',
     'additional',
     'link',
+    'situation_name',
 ]
 
 

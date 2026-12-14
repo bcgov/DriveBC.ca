@@ -17,6 +17,7 @@ class Event(ExportModelOperationsMixin('event'), BaseModel):
     description = models.CharField(max_length=2048)
     event_type = models.CharField(max_length=32)
     event_sub_type = models.CharField(max_length=32, blank=True, default='')
+    situation_name = models.CharField(max_length=128, blank=True, default='')
 
     # General status
     status = models.CharField(max_length=32)

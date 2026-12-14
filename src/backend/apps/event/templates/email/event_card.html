@@ -11,7 +11,7 @@
           </td>
           <td style="vertical-align:middle">
             <div style="font-weight:700">{{ event|event_label|capfirst }}</div>
-            {% if event.event_sub_type %}<div style="padding-top:4px">{{ event|sub_type_label }}</div>{% endif %}
+            {% if event.situation_name %}<div style="padding-top:4px">{{ event.situation_name }}</div>{% endif %}
           </td>
         </tr>
       </table>

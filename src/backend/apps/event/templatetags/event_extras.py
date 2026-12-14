@@ -25,11 +25,6 @@ def event_image_id(event):
 
 
 @register.filter
-def sub_type_label(event):
-    return event.event_sub_type.replace('_', ' ').capitalize()
-
-
-@register.filter
 def no_autolink(value):
     # zwnj stops mail clients linking names like "Highway 20" to maps
     # nbsp keeps "Highway 5" on one line

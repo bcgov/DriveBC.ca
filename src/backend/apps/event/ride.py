@@ -145,6 +145,7 @@ def get_ride_event_data(data, ride_fields):
         'description': data.get('description', ''),
         'event_type': EVENT_TYPE_MAP.get(data.get('type'), EVENT_TYPE.INCIDENT),
         'event_sub_type': get_ride_event_sub_type(data),
+        'situation_name': details.get('situation_name') or '',
         'status': EVENT_STATUS.ACTIVE,
         'severity': (details.get('severity') or 'Minor').upper(),
         'direction': DIRECTION_MAP.get(details.get('direction'), EVENT_DIRECTION.BOTH),

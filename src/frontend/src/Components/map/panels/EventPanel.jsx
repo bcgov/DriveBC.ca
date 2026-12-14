@@ -35,7 +35,7 @@ import parse from "html-react-parser";
 import { unByKey } from 'ol/Observable';
 
 // Internal imports
-import { getTypeDisplay, getSubTypeDisplay, convertDirection } from '../../events/functions';
+import { getTypeDisplay, convertDirection } from '../../events/functions';
 import EventTypeIcon from '../../events/EventTypeIcon';
 import FriendlyTime from '../../shared/FriendlyTime';
 import ShareURLButton from '../../shared/ShareURLButton';
@@ -221,10 +221,10 @@ export default function EventPanel(props) {
       <div className={`popup__title ${showRouteObjs && !smallScreen ? 'from-route-objs' : ''}`}>
         <div className="popup__title__name">
           {getEventSVGIcon(eventData)}
-          {getSubTypeDisplay(eventData) ?
+          {eventData.situation_name ?
             <div className="name-div">
               <p className="name">{getTypeDisplay(eventData)}</p>
-              <p className="sub-name">{getSubTypeDisplay(eventData)}</p>
+              <p className="sub-name">{eventData.situation_name}</p>
             </div> :
             <p className="name">{getTypeDisplay(eventData)}</p>
           }
