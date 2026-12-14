@@ -76,7 +76,7 @@ class TestGetRideEvents(BaseTest):
         assert event["id"] == "RIDE-A"
         assert event["description"] == "Highway 1 eastbound. Vehicle incident."
         assert event["event_type"] == EVENT_TYPE.INCIDENT
-        assert event["event_sub_type"] == EVENT_SUB_TYPE.HAZARD
+        assert event["event_sub_type"] == ""  # 160, ferry safety inspection
         assert event["status"] == "ACTIVE"
         assert event["severity"] == "MAJOR"
         assert event["direction"] == EVENT_DIRECTION.EAST
@@ -221,7 +221,7 @@ class TestPopulateRideEvents(BaseTest):
     def test_backfills_details_without_notifying(self, mock_requests_get, mock_queue):
         mock_requests_get.return_value = ride_http_response([ride_event()])
         populate_all_event_data()
-        Event.objects.filter(id="RIDE-A").update(impacts=[], additional="")
+        Event.objects.filter(id="RIDE-A").update(impacts=[], additional="", event_sub_type="HAZARD")
         mock_queue.reset_mock()
 
         populate_all_event_data()
@@ -229,4 +229,5 @@ class TestPopulateRideEvents(BaseTest):
         event = Event.objects.get(id="RIDE-A")
         assert event.impacts == [{"id": 1, "label": "Closed", "closed": True}]
         assert event.additional == "Use alternate route."
+        assert event.event_sub_type == ""
         assert not any(call.args[0] for call in mock_queue.call_args_list)
