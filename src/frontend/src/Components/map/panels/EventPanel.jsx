@@ -204,6 +204,8 @@ export default function EventPanel(props) {
   const routeName = (eventData.highway_segment_names || routeAt).replace(/Highway (?=\d)/g, 'Highway ');
   const direction = convertDirection(eventData.direction).trim();
   const locationEnds = getLocationEnds(eventData.location_description);
+  const subName = eventData.display_category === 'roadConditions' ?
+    eventData.conditions?.[0]?.label : eventData.situation_name;
 
   // useEffect hooks
   useEffect(() => {
@@ -221,10 +223,10 @@ export default function EventPanel(props) {
       <div className={`popup__title ${showRouteObjs && !smallScreen ? 'from-route-objs' : ''}`}>
         <div className="popup__title__name">
           {getEventSVGIcon(eventData)}
-          {eventData.situation_name ?
+          {subName ?
             <div className="name-div">
               <p className="name">{getTypeDisplay(eventData)}</p>
-              <p className="sub-name">{eventData.situation_name}</p>
+              <p className="sub-name">{subName}</p>
             </div> :
             <p className="name">{getTypeDisplay(eventData)}</p>
           }
