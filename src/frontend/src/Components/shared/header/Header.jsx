@@ -22,8 +22,8 @@ import Navbar from 'react-bootstrap/Navbar';
 // Internal imports
 import { CMSContext } from '../../../App';
 import { filterAdvisoryByRoute } from "../../map/helpers";
-import { getAdvisories, getAdvisoriesPreview } from '../../data/advisories';
-import { getBulletins, getBulletinsPreview } from '../../data/bulletins';
+import { getAdvisories } from '../../data/advisories';
+import { getBulletins } from '../../data/bulletins';
 import UserNavigation from "./UserNavigation";
 import RouteSearch from '../../routing/RouteSearch';
 import { compareRoutes } from '../../data/routes';
@@ -168,15 +168,8 @@ function HeaderContent() {
       isFirstAdvisoriesVisit.current = false;
     }
 
-    const path = window.location.pathname;
-
-    let advisoriesData;
-    if (path.includes("preview")) {
-      advisoriesData = await getAdvisoriesPreview();
-
-    } else {
-      advisoriesData = await getAdvisories();
-    }
+    // Lists never include drafts; previews load a single page with a token
+    const advisoriesData = await getAdvisories();
 
     const filteredAdvisoriesData = selectedRoute
       ? filterAdvisoryByRoute(advisoriesData, selectedRoute)
@@ -196,15 +189,8 @@ function HeaderContent() {
     if (isFirstBulletinsVisit.current && sessionStorage.getItem('lastBulletinsVisit')) {
       isFirstBulletinsVisit.current = false;
     }
-    const path = window.location.pathname;
-
-    let bulletinsData;
-    if (path.includes("preview")) {
-      bulletinsData = await getBulletinsPreview();
-
-    } else {
-      bulletinsData = await getBulletins();
-    }
+    // Lists never include drafts; previews load a single page with a token
+    const bulletinsData = await getBulletins();
 
     dispatch(updateBulletins({
       list: bulletinsData,

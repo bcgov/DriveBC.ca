@@ -117,7 +117,7 @@ export default function BulletinDetailsPage() {
 
   // Data function and initialization
   const loadBulletin = async () => {
-    const bulletinData = await (isPreview ? getBulletinsPreview(params.id) : getBulletins(params.id)).catch((error) => {
+    const bulletinData = await (isPreview ? getBulletinsPreview(params.id, searchParams.get('preview_token')) : getBulletins(params.id)).catch((error) => {
       if (error instanceof NotFoundError) {
         return NOT_FOUND_CONTENT;
       } else {

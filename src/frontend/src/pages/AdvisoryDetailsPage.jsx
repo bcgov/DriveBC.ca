@@ -320,7 +320,7 @@ export default function AdvisoryDetailsPage() {
     let advisoryData;
 
     try {
-      advisoryData = await (isPreview ? getAdvisoriesPreview(params.id) : getAdvisories(params.id));
+      advisoryData = await (isPreview ? getAdvisoriesPreview(params.id, searchParams.get('preview_token')) : getAdvisories(params.id));
     } catch (error) {
       if (error instanceof NotFoundError) {
         advisoryData = NOT_FOUND_CONTENT;

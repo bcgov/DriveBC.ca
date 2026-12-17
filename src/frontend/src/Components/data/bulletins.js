@@ -7,10 +7,15 @@ export function getBulletins(id) {
   return get(id ? url + id : url).then((data) => data);
 }
 
-export function getBulletinsPreview(id) {
+export function getBulletinsPreview(id, previewToken) {
   // Base URL with a cache-busting timestamp
   const baseUrl = `${API_HOST}/api/cms/bulletins/`;
-  const url = `${baseUrl}${id}/?preview=true&timestamp=${Date.now()}`
+  const params = new URLSearchParams({ preview: 'true', timestamp: Date.now() });
+  // Drafts are only returned with the signed token from "Copy Preview URL"
+  if (previewToken) {
+    params.set('preview_token', previewToken);
+  }
+  const url = `${baseUrl}${id}/?${params}`;
 
   return get(url).then((data) => {
     return data;

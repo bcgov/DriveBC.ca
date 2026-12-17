@@ -1,7 +1,9 @@
 import logging
 import os
+from urllib.parse import urlencode
 
 from apps.cms.models import EmergencyAlert
+from apps.cms.preview import make_preview_token
 from apps.cms.tasks import send_advisory_notifications
 from django.contrib.auth.models import Permission
 from django.shortcuts import redirect
@@ -175,13 +177,16 @@ class CopyPreviewURLMenuItem(ActionMenuItem):
 
         base_url = os.environ.get("FRONTEND_BASE_URL")
         if isinstance(page, Advisory):
-            preview_url = f"{base_url}advisories/{page.slug}?preview=true"
+            path = f"advisories/{page.slug}"
         elif isinstance(page, Bulletin):
-            preview_url = f"{base_url}bulletins/{page.slug}?preview=true"
+            path = f"bulletins/{page.slug}"
         elif isinstance(page, EmergencyAlertDetail):
-            preview_url = f"{base_url}emergency-alert-detail/{page.slug}?preview=true"
+            path = f"emergency-alert-detail/{page.slug}"
         else:
             return ""
+
+        query = urlencode({'preview': 'true', 'preview_token': make_preview_token(page)})
+        preview_url = f"{base_url}{path}?{query}"
 
         # Match Wagtail's built-in action menu structure
         return format_html(

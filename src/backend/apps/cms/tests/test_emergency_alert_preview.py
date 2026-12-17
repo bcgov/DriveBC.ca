@@ -1,6 +1,8 @@
 from unittest.mock import MagicMock, patch
+from urllib.parse import quote
 
 from apps.cms.models import EmergencyAlert, EmergencyAlertDetail
+from apps.cms.preview import make_preview_token
 from apps.cms.wagtail_hooks import CopyPreviewURLMenuItem
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -29,7 +31,9 @@ class EmergencyAlertPreviewTest(TestCase):
 
     def test_copy_preview_url_for_emergency_alert_detail(self):
         html = self.render_menu_item(self.detail)
-        assert 'https://drivebc.ca/emergency-alert-detail/test-detail?preview=true' in html
+        token = make_preview_token(self.detail)
+        assert ('https://drivebc.ca/emergency-alert-detail/test-detail'
+                f'?preview=true&amp;preview_token={quote(token)}') in html
 
     def test_unpublished_alert_never_returned(self):
         url = '/api/cms/emergency-alert/test-alert/'
@@ -45,11 +49,13 @@ class EmergencyAlertPreviewTest(TestCase):
         assert response.status_code == 200
         assert 'v2' not in response.data['alert']
 
-    def test_unpublished_detail_only_returned_in_preview(self):
+    def test_unpublished_detail_only_returned_with_preview_token(self):
         url = '/api/cms/emergency-alert-detail/test-detail/'
         assert self.client.get(url).status_code == 404
+        assert self.client.get(url, {'preview': 'true'}).status_code == 404
 
-        response = self.client.get(url, {'preview': 'true'})
+        token = make_preview_token(self.detail)
+        response = self.client.get(url, {'preview': 'true', 'preview_token': token})
         assert response.status_code == 200
         assert response.data['slug'] == 'test-detail'
 

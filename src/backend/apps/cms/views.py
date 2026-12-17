@@ -1,4 +1,5 @@
 from apps.cms.models import Advisory, Bulletin, EmergencyAlert, EmergencyAlertDetail
+from apps.cms.preview import is_valid_preview_token
 from apps.cms.serializers import (
     AdvisorySerializer,
     BulletinSerializer,
@@ -28,38 +29,48 @@ class CMSViewSet(viewsets.ReadOnlyModelViewSet):
 
         return context
 
+    def is_preview_request(self):
+        return self.request.query_params.get('preview') == 'true'
+
     def get_queryset(self):
         """
-        For listing pages — show only published ones by default.
+        Only published pages, except that a detail request for a preview may
+        load a draft; get_object then checks its preview token.
         """
         queryset = super().get_queryset()
-        preview = self.request.query_params.get('preview')
-        if preview == 'true':
+        if self.action == 'retrieve' and self.is_preview_request():
             return queryset
         return queryset.filter(live=True)
 
     def get_object(self):
         """
-        For single-item (detail) requests — handle ?preview=true properly.
+        For single-item (detail) requests, ?preview=true&preview_token=<token>
+        returns the latest draft. Without a valid token for this page, only a
+        published page is returned.
         """
         obj = super().get_object()
-        preview = self.request.query_params.get('preview')
 
-        if preview == 'true':
+        if not self.is_preview_request():
+            return obj
 
-            # Page not published yet, just return as-is
+        if not is_valid_preview_token(self.request.query_params.get('preview_token'), obj):
             if not obj.live:
-                return obj
+                raise Http404
+            return obj
 
-            # Page published but has a newer revision, return that revision
-            latest_revision = obj.get_latest_revision()
-            if latest_revision and latest_revision.created_at > obj.last_published_at:
-                obj = latest_revision.as_object()
+        # Page not published yet, just return as-is
+        if not obj.live:
+            return obj
 
-                # Revision geometry may be stored as SRID=3857 (Web Mercator),
-                # but the frontend expects SRID=4326 (WGS84) — normalize it.
-                if getattr(obj, 'geometry', None) and obj.geometry.srid != 4326:
-                    obj.geometry.transform(4326)
+        # Page published but has a newer revision, return that revision
+        latest_revision = obj.get_latest_revision()
+        if latest_revision and latest_revision.created_at > obj.last_published_at:
+            obj = latest_revision.as_object()
+
+            # Revision geometry may be stored as SRID=3857 (Web Mercator),
+            # but the frontend expects SRID=4326 (WGS84) — normalize it.
+            if getattr(obj, 'geometry', None) and obj.geometry.srid != 4326:
+                obj.geometry.transform(4326)
 
         return obj
 

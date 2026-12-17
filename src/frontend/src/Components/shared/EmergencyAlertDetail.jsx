@@ -97,7 +97,11 @@ export default function EmergencyAlertDetail() {
   const loadDetail = async () => {
     try {
       const url = isPreview
-        ? `${API_HOST}/api/cms/emergency-alert-detail/${slug}/?preview=true&timestamp=${Date.now()}`
+        ? `${API_HOST}/api/cms/emergency-alert-detail/${slug}/?${new URLSearchParams({
+          preview: 'true',
+          preview_token: searchParams.get('preview_token') || '',
+          timestamp: Date.now(),
+        })}`
         : `${API_HOST}/api/cms/emergency-alert-detail/${slug}`;
       const data = await get(url);
       if (data) {

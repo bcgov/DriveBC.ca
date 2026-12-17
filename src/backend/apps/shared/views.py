@@ -143,9 +143,6 @@ class CachedListModelMixin:
     cache_key = CacheKey.DEFAULT
     cache_timeout = CacheTimeout.DEFAULT
 
-    def is_preview_request(self):
-        return getattr(self, "request", None) and self.request.query_params.get('preview') == 'true'
-
     def fetch_list_data(self, queryset=None):
         if queryset is not None:
             qs = queryset.all()
@@ -180,10 +177,6 @@ class CachedListModelMixin:
 
         if disable_apis:
             raise ImproperlyConfigured("API endpoints disabled for testing")
-
-        # Preview responses can include unpublished content and should never be cached.
-        if self.is_preview_request():
-            return Response(self.fetch_list_data(self.get_queryset()))
 
         return Response(self.get_or_set_list_data())
 
