@@ -12,8 +12,8 @@ from apps.shared.views import CachedListModelMixin
 from django.conf import settings
 from django.contrib import messages
 from django.core.mail import EmailMultiAlternatives
-from django.http import Http404, HttpResponseRedirect
-from django.shortcuts import redirect, render, reverse
+from django.http import Http404, HttpResponseForbidden, HttpResponseRedirect
+from django.shortcuts import get_object_or_404, redirect, render, reverse
 from django.template.loader import render_to_string
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import viewsets
@@ -174,7 +174,16 @@ def publish_minor_update(request, page_id):
     if request.method != "POST":
         return redirect(f"/drivebc-cms/pages/{page_id}/edit/")
 
-    page = Page.objects.get(pk=page_id).specific
+    page = get_object_or_404(Page, pk=page_id).specific
+
+    # Registered admin URLs only require admin access; editors without
+    # publish rights must not be able to push a draft live this way
+    if not page.permissions_for_user(request.user).can_publish():
+        return HttpResponseForbidden('You do not have permission to publish this page.')
+
+    lock = page.get_lock()
+    if lock and lock.for_user(request.user):
+        return HttpResponseForbidden('This page is locked.')
 
     if not isinstance(page, (Advisory, Bulletin)):
         messages.error(
@@ -199,7 +208,7 @@ def publish_minor_update(request, page_id):
 
     if latest_revision:
         # Publish the revision (updates content but triggers after_publish_page)
-        latest_revision.publish(changed=False)
+        latest_revision.publish(user=request.user, changed=False)
 
         # Keep "Updated" as the last notify (or prior publish for legacy pages).
         # Writing None here is what produced the 1969 dates on older content.

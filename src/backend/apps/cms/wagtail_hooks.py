@@ -231,6 +231,7 @@ class PublishMinorUpdateMenuItem(ActionMenuItem):
             return False
 
         page = None
+        inner = None
         if isinstance(context, dict):
             inner = context.get("context", context)
             page = inner.get("page") if isinstance(inner, dict) else None
@@ -240,6 +241,10 @@ class PublishMinorUpdateMenuItem(ActionMenuItem):
 
         specific = page.specific
         if not isinstance(specific, (Advisory, Bulletin)):
+            return False
+
+        # Only for users who could publish the page anyway
+        if not self.get_user_page_permissions_tester(inner).can_publish():
             return False
 
         # After notify, or legacy pages published before last_notified_at existed
@@ -271,7 +276,13 @@ class PublishMinorUpdateMenuItem(ActionMenuItem):
                     onclick="fetch('{}', {{
                         method: 'POST',
                         headers: {{'X-CSRFToken': document.cookie.match(/csrftoken=([^;]+)/)[1]}},
-                    }}).then(() => window.location.href = '{}'); return false;"
+                    }}).then((response) => {{
+                        if (response.ok) {{
+                            window.location.href = '{}';
+                        }} else {{
+                            alert('The minor update was not published. Reload the page and try again.');
+                        }}
+                    }}); return false;"
                 >
                     <svg class="icon icon-upload icon" aria-hidden="true"><use href="#icon-upload"></use></svg>
                     Publish minor update
