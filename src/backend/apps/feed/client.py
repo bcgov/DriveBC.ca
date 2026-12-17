@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime
 from typing import Dict
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import httpx
 import requests
@@ -149,14 +149,21 @@ class FeedClient:
             logger.error(f"An error occurred with status: {response.status_code}")
             response.raise_for_status()
 
+    @staticmethod
+    def _verify_tls(endpoint):
+        # Requests carry API keys and bearer tokens; only skip the certificate
+        # check for hosts explicitly listed in settings
+        unverified = {host.strip().lower() for host in settings.FEED_TLS_UNVERIFIED_HOSTS}
+        return urlparse(endpoint).hostname not in unverified
+
     def _process_get_request(self, endpoint, params, resource_type, timeout=15.0):
-        logger.info(f"Requesting GET {endpoint} with params {params}")
+        logger.info(f"Requesting GET {endpoint}")
         response = httpx.get(
             endpoint,
             headers=self._get_auth_headers(resource_type),
             params=params if params else {},
             timeout=timeout,
-            verify=False,
+            verify=self._verify_tls(endpoint),
         )
         return self._get_response_data_or_raise(response)
 

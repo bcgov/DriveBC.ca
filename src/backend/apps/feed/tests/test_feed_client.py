@@ -182,6 +182,39 @@ class TestFeedClientGetListFeed(BaseTest):
         assert 'events' in result
 
 
+class TestFeedClientTlsVerification(BaseTest):
+    """Feed requests check TLS certificates except for listed hosts."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = FeedClient()
+
+    @patch('apps.feed.client.httpx.get')
+    def test_verifies_certificates_by_default(self, mock_get):
+        mock_get.return_value = create_mock_response(200, {})
+
+        with self.settings(FEED_TLS_UNVERIFIED_HOSTS=['dit.th.gov.bc.ca']):
+            self.client._process_get_request('https://api.open511.gov.bc.ca/events', {}, OPEN511)
+
+        assert mock_get.call_args.kwargs['verify'] is True
+
+    @patch('apps.feed.client.httpx.get')
+    def test_skips_verification_only_for_listed_hosts(self, mock_get):
+        mock_get.return_value = create_mock_response(200, {})
+
+        with self.settings(FEED_TLS_UNVERIFIED_HOSTS=['dit.th.gov.bc.ca']):
+            self.client._process_get_request('https://dit.th.gov.bc.ca/dbcevents', {}, OPEN511)
+        assert mock_get.call_args.kwargs['verify'] is False
+
+        with self.settings(FEED_TLS_UNVERIFIED_HOSTS=['DIT.th.gov.bc.ca ']):
+            self.client._process_get_request('https://dit.th.gov.bc.ca/dbcevents', {}, OPEN511)
+        assert mock_get.call_args.kwargs['verify'] is False
+
+        with self.settings(FEED_TLS_UNVERIFIED_HOSTS=[]):
+            self.client._process_get_request('https://dit.th.gov.bc.ca/dbcevents', {}, OPEN511)
+        assert mock_get.call_args.kwargs['verify'] is True
+
+
 class TestFeedClientWebcam(BaseTest):
     """Test webcam feed methods."""
 

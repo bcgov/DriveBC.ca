@@ -18,6 +18,11 @@ DRIVEBC_INLAND_FERRY_API_BASE_URL = env("DRIVEBC_INLAND_FERRY_API_BASE_URL")
 DRIVEBC_DIT_API_BASE_URL = env("DRIVEBC_DIT_API_BASE_URL")
 RIDE_EVENT_API_URL = env("RIDE_EVENT_API_URL")
 
+# Feed hosts whose TLS certificate is not checked. Every other feed is verified.
+# dit.th.gov.bc.ca's certificate expired on 2026-10-29; remove it from this list
+# (or set the variable to an empty value) once it has been renewed.
+FEED_TLS_UNVERIFIED_HOSTS = env.list("FEED_TLS_UNVERIFIED_HOSTS", default=["dit.th.gov.bc.ca"])
+
 # DMS API Settings
 DRIVEBC_DMS_API_BASE_URL1 = env("DRIVEBC_DMS_API_BASE_URL1")
 DRIVEBC_DMS_API_BASE_URL2 = env("DRIVEBC_DMS_API_BASE_URL2")  # Failover URL
