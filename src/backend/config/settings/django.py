@@ -224,6 +224,33 @@ if SHOW_DEBUG_TOOLBAR:
         "debug_toolbar.middleware.DebugToolbarMiddleware",
     ]
 
+def mssql_tls_params(trust_server_certificate, server_certificate='', host_name_in_certificate=''):
+    """
+    ODBC TLS options for the camera database.
+
+    The connection is always encrypted, but by default the server's certificate
+    isn't checked, because its CA isn't in the image. To check it, set
+    SQL_DB_TRUST_SERVER_CERTIFICATE=False and either install the CA or set
+    SQL_DB_SERVER_CERTIFICATE to the path of the server's certificate. Set
+    SQL_DB_HOST_NAME_IN_CERTIFICATE if the certificate names another host.
+    """
+    if trust_server_certificate:
+        return "TrustServerCertificate=yes"
+
+    def odbc_value(value):
+        # Values with ODBC delimiters must be braced, with } doubled
+        if any(c in value for c in ';{}='):
+            return "{" + value.replace("}", "}}") + "}"
+        return value
+
+    params = ["Encrypt=yes", "TrustServerCertificate=no"]
+    if server_certificate:
+        params.append(f"ServerCertificate={odbc_value(server_certificate)}")
+    if host_name_in_certificate:
+        params.append(f"HostNameInCertificate={odbc_value(host_name_in_certificate)}")
+    return ";".join(params)
+
+
 # Storage
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 DATABASES = {
@@ -247,7 +274,11 @@ DATABASES = {
         "PORT": env.int("SQL_DB_PORT", default=1433),
         "OPTIONS": {
             "driver": "ODBC Driver 18 for SQL Server",
-            "extra_params": "TrustServerCertificate=yes",
+            "extra_params": mssql_tls_params(
+                trust_server_certificate=env.bool("SQL_DB_TRUST_SERVER_CERTIFICATE", default=True),
+                server_certificate=env("SQL_DB_SERVER_CERTIFICATE", default=""),
+                host_name_in_certificate=env("SQL_DB_HOST_NAME_IN_CERTIFICATE", default=""),
+            ),
         },
     },
 }
