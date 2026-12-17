@@ -83,9 +83,37 @@ INTERNAL_IPS = [
 ]
 
 SHOW_DEBUG_TOOLBAR = env('SHOW_DEBUG_TOOLBAR', default=False)
+
+
+def show_debug_toolbar(request):
+    # Dev is reachable from the whole government network; only staff see the
+    # toolbar and its panels
+    user = getattr(request, 'user', None)
+    return bool(SHOW_DEBUG_TOOLBAR and user is not None and user.is_staff)
+
+
 DEBUG_TOOLBAR_CONFIG = {
-    'SHOW_TOOLBAR_CALLBACK': lambda request: SHOW_DEBUG_TOOLBAR,
+    'SHOW_TOOLBAR_CALLBACK': show_debug_toolbar,
 }
+
+# The toolbar's defaults without the History panel, which shows everyone's
+# recent requests, including their headers and cookies. Leaving it out of the
+# list, rather than disabling it, means it can't be switched back on.
+DEBUG_TOOLBAR_PANELS = [
+    'debug_toolbar.panels.versions.VersionsPanel',
+    'debug_toolbar.panels.timer.TimerPanel',
+    'debug_toolbar.panels.settings.SettingsPanel',
+    'debug_toolbar.panels.headers.HeadersPanel',
+    'debug_toolbar.panels.request.RequestPanel',
+    'debug_toolbar.panels.sql.SQLPanel',
+    'debug_toolbar.panels.staticfiles.StaticFilesPanel',
+    'debug_toolbar.panels.templates.TemplatesPanel',
+    'debug_toolbar.panels.alerts.AlertsPanel',
+    'debug_toolbar.panels.cache.CachePanel',
+    'debug_toolbar.panels.signals.SignalsPanel',
+    'debug_toolbar.panels.redirects.RedirectsPanel',
+    'debug_toolbar.panels.profiling.ProfilingPanel',
+]
 
 
 # Auth

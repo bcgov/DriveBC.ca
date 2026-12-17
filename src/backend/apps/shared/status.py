@@ -8,6 +8,7 @@ from typing import List, Tuple, Union
 import math
 from botocore.config import Config
 import boto3
+from django.views.decorators.debug import sensitive_variables
 
 # Max samples to calculate camera status
 max_samples = 50
@@ -128,6 +129,7 @@ def get_image_list(camera_id, age="TIMELAPSE_HOURS"):
     else:
         return get_image_list_from_db(camera_id)
 
+@sensitive_variables('S3_ACCESS_KEY', 'S3_SECRET_KEY')
 def get_image_list_from_s3(camera_id):
     camera_id = int(camera_id)
     hours = 720

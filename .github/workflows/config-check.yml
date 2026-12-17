@@ -1,0 +1,33 @@
+name: Config check
+
+on:
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - "infrastructure/**/values-*.yaml"
+  push:
+    branches: [ "main" ]
+    paths:
+      - "infrastructure/**/values-*.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  debug-flags:
+    name: Debug flags only in Dev
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # DEBUG and the debug toolbar expose internals, so only the Dev values
+      # files (values-dev.yaml and values-dev-dr.yaml) may turn them on
+      - name: Check values files
+        run: |
+          matches=$(grep -rniE "^\s*(DEBUG|SHOW_DEBUG_TOOLBAR):\s*['\"]?(true|yes|on|1)['\"]?\s*(#|$)" infrastructure \
+            --include='values-*.yaml' | grep -vE '/values-dev(-dr)?\.yaml:' || true)
+          if [ -n "$matches" ]; then
+            echo "DEBUG or SHOW_DEBUG_TOOLBAR is on outside Dev:"
+            echo "$matches"
+            exit 1
+          fi

@@ -19,6 +19,7 @@ from django.utils.dateparse import parse_date
 from zipstream import ZipStream, ZIP_DEFLATED
 from django.utils import timezone
 from django.utils.cache import add_never_cache_headers
+from django.views.decorators.debug import sensitive_variables
 from django.urls import reverse
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework.permissions import IsAdminUser, AllowAny
@@ -187,6 +188,7 @@ class CameraViewSet(WebcamAPI, viewsets.ReadOnlyModelViewSet):
 
         return Response(filtered_images, status=status.HTTP_200_OK)
 
+    @sensitive_variables('S3_ACCESS_KEY', 'S3_SECRET_KEY')
     def _timelapse_image_impl(self, request, pk=None, filename=None):
         # Environment variables
         S3_BUCKET = os.getenv("S3_BUCKET")
@@ -238,6 +240,7 @@ class CameraViewSet(WebcamAPI, viewsets.ReadOnlyModelViewSet):
                 status=500
             )
 
+    @sensitive_variables('S3_ACCESS_KEY', 'S3_SECRET_KEY')
     def _download(self, request, pk=None):
         from_date_str = request.query_params.get("from")
         to_date_str = request.query_params.get("to")  
