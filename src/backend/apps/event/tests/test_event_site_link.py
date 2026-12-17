@@ -1,5 +1,5 @@
-from apps.event.helpers import build_event_site_link, get_pan_zoom_for_geometry
-from django.contrib.gis.geos import LineString, MultiLineString, Point, Polygon
+from apps.event.helpers import build_event_site_link
+from django.contrib.gis.geos import LineString, MultiLineString, Point
 from django.test import SimpleTestCase, override_settings
 
 
@@ -10,26 +10,13 @@ class FakeEvent:
 
 
 class FakeRoute:
-    start = 'A'
+    id = 42
+    start = '123 Main St & 4th Ave'
     end = 'B'
     start_point = Point(0, 0)
     end_point = Point(1, 1)
     distance = 12.3
     route = MultiLineString(LineString((0, 0), (1, 1)))
-
-
-class GetPanZoomForGeometryTest(SimpleTestCase):
-    def test_returns_extent_center_and_zoom(self):
-        geom = Polygon.from_bbox((-120, 49, -118, 51))
-        pan_lon, pan_lat, zoom = get_pan_zoom_for_geometry(geom)
-        assert pan_lon == -119.0
-        assert pan_lat == 50.0
-        assert zoom >= 5
-        assert zoom <= 15
-
-    def test_empty_geometry_returns_none(self):
-        assert get_pan_zoom_for_geometry(None) is None
-        assert get_pan_zoom_for_geometry(Polygon()) is None
 
 
 class BuildEventSiteLinkTest(SimpleTestCase):
@@ -53,13 +40,12 @@ class BuildEventSiteLinkTest(SimpleTestCase):
         assert 'pan=-119.' in link
 
     @override_settings(FRONTEND_BASE_URL='https://example.drivebc.ca/')
-    def test_route_link_includes_route_params_and_pan_zoom(self):
+    def test_route_link_uses_route_id_not_addresses(self):
         link = build_event_site_link(FakeEvent(), route=FakeRoute())
-        assert 'type=event&display_category=closures&id=EVT-1' in link
-        assert 'route_distance=12.3' in link
-        assert 'route_start=A' in link
-        assert 'pan=0.5,0.5' in link
-        assert 'zoom=' in link
-        # Event location / fixed zoom=11 is not used for route links
-        assert 'pan=-120.5,50.25' not in link
-        assert '&zoom=11' not in link
+        assert link == (
+            'https://example.drivebc.ca/?type=event'
+            '&display_category=closures&id=EVT-1&route=42'
+            '&pan=-120.5,50.25&zoom=11'
+        )
+        for private in ('Main St', 'route_start', 'route_end', 'route_distance', 'pan=0.5'):
+            assert private not in link

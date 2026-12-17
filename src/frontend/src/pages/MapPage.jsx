@@ -3,7 +3,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 // Redux
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import {
   clearSearchedRoutes,
   clearSelectedRoute,
@@ -43,6 +43,7 @@ export default function MapPage() {
   // Navigation
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const favRoutes = useSelector(state => state.user.favRoutes);
   const featureRoute = getMapFeatureRoute(location.pathname);
   const featureSelected = isMapFeatureSelected(location.pathname, searchParams);
   // Snapshot before map navigations replace location.state (path string or false)
@@ -88,55 +89,58 @@ export default function MapPage() {
     populateRoutesFromNotification();
   }, []);
 
+  // Route notification links carry only the saved route's ID; load the route
+  // once the signed-in user's saved routes are available
+  const notificationRouteLoadedRef = useRef(false);
+  useEffect(() => {
+    const routeId = searchParams.get('route');
+    if (!routeId || !favRoutes || notificationRouteLoadedRef.current) {
+      return;
+    }
+
+    // favRoutes may first come from browser storage; wait for the fresh list
+    // from the API if the route isn't in it
+    const savedRoute = favRoutes.find(route => String(route.id) === routeId);
+    if (!savedRoute) {
+      return;
+    }
+
+    notificationRouteLoadedRef.current = true;
+    showNotificationRoute(
+      { geometry: savedRoute.start_point, label: savedRoute.start },
+      { geometry: savedRoute.end_point, label: savedRoute.end },
+      savedRoute.distance,
+    );
+  }, [favRoutes]);
+
   /* Helpers */
-  const populateRoutesFromNotification = async () => {
-    // DBC22-3396: populate route data from notifications
-    const routeData = {
-      route_start: searchParams.get('route_start'),
-      route_start_point: searchParams.get('route_start_point'),
-      route_end: searchParams.get('route_end'),
-      route_end_point: searchParams.get('route_end_point'),
-      route_distance: searchParams.get('route_distance'),
+  const showNotificationRoute = (start, end, distance) => {
+    dispatch(clearSearchedRoutes());
+    dispatch(clearSelectedRoute());
+    dispatch(updateRouteDistance(shortenToOneDecimal(parseFloat(distance))));
+    dispatch(updateShowRouteObjs(true));
+    dispatch(updateSearchLocationFrom([start]));
+    dispatch(updateSearchLocationTo([end]));
+  }
+
+  const parsePoint = (value) => ({
+    type: 'Point',
+    coordinates: value.split(',').map(parseFloat),
+  });
+
+  // DBC22-3396: links in alert emails sent before routes were linked by ID
+  // carry the route's addresses and coordinates
+  const populateRoutesFromNotification = () => {
+    const routeDistance = searchParams.get('route_distance');
+    if (!routeDistance) {
+      return;
     }
 
-    if (routeData.route_distance) {
-      dispatch(clearSearchedRoutes());
-      dispatch(clearSelectedRoute());
-      dispatch(updateRouteDistance(shortenToOneDecimal(parseFloat(routeData.route_distance))));
-      dispatch(updateShowRouteObjs(true));
-
-      // Start point
-      const route_start_coords = [
-        parseFloat(routeData.route_start_point.split(',')[0]),
-        parseFloat(routeData.route_start_point.split(',')[1])
-      ];
-
-      const start_point = [{
-        geometry: {
-          type: 'Point',
-          coordinates: route_start_coords
-        },
-        label: routeData.route_start
-      }];
-
-      dispatch(updateSearchLocationFrom(start_point));
-
-      // End point
-      const route_end_coords = [
-        parseFloat(routeData.route_end_point.split(',')[0]),
-        parseFloat(routeData.route_end_point.split(',')[1])
-      ];
-
-      const end_point = [{
-        geometry: {
-          type: 'Point',
-          coordinates: route_end_coords
-        },
-        label: routeData.route_end
-      }];
-
-      dispatch(updateSearchLocationTo(end_point));
-    }
+    showNotificationRoute(
+      { geometry: parsePoint(searchParams.get('route_start_point')), label: searchParams.get('route_start') },
+      { geometry: parsePoint(searchParams.get('route_end_point')), label: searchParams.get('route_end') },
+      routeDistance,
+    );
   }
 
   // const { headerHeightContext } = useContext(HeaderHeightContext);

@@ -1,5 +1,4 @@
 import datetime
-import math
 from zoneinfo import ZoneInfo
 
 from apps.event.enums import EVENT_DIRECTION, EVENT_DISPLAY_CATEGORY, EVENT_SEVERITY
@@ -28,57 +27,19 @@ def parse_direction_from_text(*texts):
     return EVENT_DIRECTION.NONE
 
 
-# Match frontend Map.jsx View (EPSG:3857, zoomFactor 2.2, min/max zoom 5–15)
-_MERCATOR_HALF = 20037508.342789244
-_ZOOM_FACTOR = 2.2
-_TILE_SIZE = 256
-_MIN_ZOOM = 5
-_MAX_ZOOM = 15
-
-
-def get_pan_zoom_for_geometry(geometry, map_size=1024, padding=0.15):
-    """
-    Return (pan_lon, pan_lat, zoom) fitted to geometry extent.
-
-    Mirrors frontend fitMap; used for route notification pan/zoom.
-    """
-    if geometry is None or geometry.empty:
-        return None
-
-    extent = geometry.extent  # xmin, ymin, xmax, ymax
-    pan_lon = (extent[0] + extent[2]) / 2
-    pan_lat = (extent[1] + extent[3]) / 2
-
-    geom_3857 = geometry.clone()
-    if geom_3857.srid and geom_3857.srid != 3857:
-        geom_3857.transform(3857)
-    elif not geom_3857.srid:
-        geom_3857.srid = 4326
-        geom_3857.transform(3857)
-
-    xmin, ymin, xmax, ymax = geom_3857.extent
-    width = (xmax - xmin) * (1 + padding)
-    height = (ymax - ymin) * (1 + padding)
-    size = max(width, height, 1.0)
-
-    max_resolution = 2 * _MERCATOR_HALF / _TILE_SIZE
-    target_resolution = size / map_size
-    zoom = math.log(max_resolution / target_resolution) / math.log(_ZOOM_FACTOR)
-    zoom = max(_MIN_ZOOM, min(_MAX_ZOOM, zoom))
-
-    return pan_lon, pan_lat, zoom
-
-
 # Match EventsListPage handleRoute ("View on map") for area notification emails
 _EVENT_VIEW_ZOOM = 11
 
 
 def build_event_site_link(event, route=None):
     """
-    Full DriveBC map URL for an event.
+    Full DriveBC map URL for an event, centred on the event as in the delays
+    list's "View on map" (event location, zoom 11).
 
-    Route notifications: include route params and fit pan/zoom to the route.
-    Area notifications: match delays-list "View on map" (event location, zoom 11).
+    Route notifications add the saved route's ID. The frontend loads that route
+    for a signed-in owner and fits the map to it. The link never carries the
+    route's addresses or coordinates, so they stay out of server logs,
+    analytics and Referer headers.
     """
     link = (
         f'{settings.FRONTEND_BASE_URL}?type=event'
@@ -86,18 +47,7 @@ def build_event_site_link(event, route=None):
     )
 
     if route is not None:
-        link += (
-            f'&route_start={route.start}'
-            f'&route_start_point={route.start_point.x},{route.start_point.y}'
-            f'&route_end={route.end}'
-            f'&route_end_point={route.end_point.x},{route.end_point.y}'
-            f'&route_distance={route.distance}'
-        )
-        pan_zoom = get_pan_zoom_for_geometry(route.route)
-        if pan_zoom:
-            pan_lon, pan_lat, zoom = pan_zoom
-            link += f'&pan={pan_lon},{pan_lat}&zoom={zoom}'
-        return link
+        link += f'&route={route.id}'
 
     location = getattr(event, 'location', None)
     if location is not None and not location.empty:

@@ -212,9 +212,12 @@ class SendEventNotificationsTest(TestCase):
         assert 'verifieduser@example.com' in email.to
 
         html = email.alternatives[0][0]
-        assert 'pan=0.5,0.5' in html
+        route_id = SavedRoutes.objects.get(label='Always Active Route').id
+        assert f'&amp;route={route_id}&amp;' in html
         assert 'zoom=' in html
-        assert 'route_distance=' in html
+        # The link identifies the route by ID only
+        for private in ('route_start', 'route_end', 'route_distance', 'Start Point'):
+            assert private not in html, private
 
     def test_day_and_time_route(self):
         queue_event_notifications(

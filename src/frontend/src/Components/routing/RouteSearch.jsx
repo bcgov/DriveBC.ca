@@ -170,8 +170,9 @@ const RouteSearch = forwardRef((props, ref) => {
     if (isInitialMount.current) {
       isInitialMount.current = false;
 
-      // Unless coming from notifications, then load route
-      if (!searchParams.get('route_distance')) {
+      // Unless coming from notifications with the route ready, then load it
+      const fromNotification = searchParams.get('route_distance') || searchParams.get('route');
+      if (!fromNotification || !validSearch) {
         return;
       }
     }
@@ -220,7 +221,7 @@ const RouteSearch = forwardRef((props, ref) => {
         let nextMapContext = applyDefaultRouteLayers(mapContext);
 
         // Fit map on routes after user input or notification link
-        const fromNotification = searchParams.get('route_distance');
+        const fromNotification = searchParams.get('route_distance') || searchParams.get('route');
         if (nextMapContext.pendingRouteFit || fromNotification) {
           if (fromNotification) {
             searchParams.delete('route_start');
@@ -228,6 +229,7 @@ const RouteSearch = forwardRef((props, ref) => {
             searchParams.delete('route_end');
             searchParams.delete('route_end_point');
             searchParams.delete('route_distance');
+            searchParams.delete('route');
             setSearchParams(searchParams);
           }
 
