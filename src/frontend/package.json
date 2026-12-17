@@ -42,6 +42,7 @@
     "@vaadin/time-picker": "^25.2.5",
     "@vladyoslav/drawer": "^0.1.0",
     "bootstrap": "^5.3.8",
+    "dompurify": "^3.5.1",
     "embla-carousel-react": "^8.6.0",
     "flatbush": "^4.6.2",
     "html-react-parser": "^6.1.5",

@@ -1,4 +1,5 @@
 // React
+import { safeUrl } from '../../shared/sanitizeHtml';
 import React, { useState } from 'react';
 
 // External imports
@@ -70,7 +71,7 @@ export default function NearbyRegionalWeather(props) {
                       className="environment-canada-link"
                       alt="Environment Canada Details Link"
                       rel="noreferrer"
-                      href={event.Url}>
+                      href={safeUrl(event.Url)}>
                       Details
                     </a>
                   </p>

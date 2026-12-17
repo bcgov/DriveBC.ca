@@ -33,7 +33,7 @@ import Button from 'react-bootstrap/Button';
 import Form from 'react-bootstrap/Form';
 import ImageGallery from 'react-image-gallery';
 import RangeSlider from 'react-bootstrap-range-slider';
-import parse from 'html-react-parser';
+import { parseHtml } from '../../shared/sanitizeHtml';
 import Skeleton from 'react-loading-skeleton';
 
 // Internal imports
@@ -890,9 +890,8 @@ export default function CamPanel(props) {
                     )}
                   </div>
                 </div>
-                <p
-                  className={'credit' + (replay ? ' under-replay' : '')}
-                  dangerouslySetInnerHTML={{ __html: camera.credit }}>
+                <p className={'credit' + (replay ? ' under-replay' : '')}>
+                  {parseHtml(camera.credit)}
                 </p>
               </div>
               <div className="camera-imagery__details__right">
@@ -908,7 +907,7 @@ export default function CamPanel(props) {
 
             <div className="camera-details__description">
               <p className="bold">Camera details</p>
-              <p className="camera-details-info">{parse(camera.caption)}</p>
+              <p className="camera-details-info">{parseHtml(camera.caption)}</p>
 
               <div className="data-card">
                 <div className="data-card__row">

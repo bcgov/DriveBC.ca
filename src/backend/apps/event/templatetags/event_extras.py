@@ -1,3 +1,4 @@
+import html
 import re
 
 from apps.event.enums import (
@@ -14,6 +15,7 @@ from apps.event.helpers import (
 )
 from apps.event.tasks import get_event_subject_label, get_image_type_file_name
 from django import template
+from django.utils.html import strip_tags
 
 register = template.Library()
 
@@ -78,6 +80,15 @@ def event_title(event):
         'title': f'{direction} on {name}' if direction else name,
         'subtitle': '' if event.highway_segment_names else alias,
     }
+
+
+@register.filter
+def plain_text(value):
+    '''
+    Feed text as plain text for emails: drop any markup, decode entities, and
+    let autoescaping re-encode it.
+    '''
+    return html.unescape(strip_tags(value or ''))
 
 
 @register.filter

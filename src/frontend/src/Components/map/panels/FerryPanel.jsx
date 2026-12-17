@@ -23,7 +23,7 @@ import {
   faWeightScale,
 } from '@fortawesome/pro-regular-svg-icons';
 import { useMediaQuery } from "@uidotdev/usehooks";
-import parse from 'html-react-parser';
+import { parseHtml, safeUrl } from '../../shared/sanitizeHtml';
 
 // Internal imports
 import { formatDate } from "../../shared/FriendlyTime";
@@ -128,7 +128,7 @@ function FerryVessel({ vessel, isFirstVessel = false, ferryData }) {
       )}
 
       <div className='info__container' data-nosnippet="">
-        {vessel.schedule_detail && <p>{parse(vessel.schedule_detail)}</p>}
+        {vessel.schedule_detail && <p>{parseHtml(vessel.schedule_detail)}</p>}
         {vessel.special_restriction && <p>{vessel.special_restriction}</p>}
       </div>
 
@@ -196,7 +196,7 @@ export default function FerryPanel(props) {
         <div className="popup__content__title">
             <p className='name'><a
             className="ferry-route-name"
-            href={ferryData.url}
+            href={safeUrl(ferryData.url)}
             rel="noreferrer">{`${ferryData.route_name}`}</a></p>
             <div className="popup__title__updated" data-nosnippet="">
               Updated {formatDate(ferryData.feed_modified_at)}

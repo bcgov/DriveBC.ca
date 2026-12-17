@@ -16,7 +16,7 @@ import { faLocationDot } from '@fortawesome/pro-solid-svg-icons';
 import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
 import Tooltip from 'react-bootstrap/Tooltip';
 import Button from 'react-bootstrap/Button';
-import parse from "html-react-parser";
+import { parseHtml } from '../shared/sanitizeHtml';
 
 // Internal imports
 import { getTypeDisplay, getSeverityClass, routeAtSortFn, routeOrderSortFn, severitySortFn } from './functions';
@@ -102,7 +102,7 @@ export default function EventsTable(props) {
       header: <span tabIndex={0}>{'Location'}</span>,
       accessorKey: 'location_description',
       sortingFn: 'severitySort', // override to sort by severity instead
-      cell: (props) => <span>{parse(props.getValue())}</span>,
+      cell: (props) => <span>{parseHtml(props.getValue())}</span>,
     },
     {
       header: <span tabIndex={0}>{'Closest Landmark'}</span>,
@@ -247,7 +247,7 @@ export default function EventsTable(props) {
     }
 
     return typeof cell.getValue() === "string" && cell.id.includes("optimized_description") ?
-      parse(cell.getValue()) :
+      parseHtml(cell.getValue()) :
       flexRender(cell.column.columnDef.cell, cell.getContext());
   }
 

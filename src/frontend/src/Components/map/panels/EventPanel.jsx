@@ -31,7 +31,7 @@ import {
 } from '@fortawesome/pro-regular-svg-icons';
 import { useMediaQuery } from "@uidotdev/usehooks";
 import Linkify from 'linkify-react';
-import parse from "html-react-parser";
+import { parseHtml } from '../../shared/sanitizeHtml';
 import { unByKey } from 'ol/Observable';
 
 // Internal imports
@@ -250,7 +250,7 @@ export default function EventPanel(props) {
                   <FontAwesomeIcon icon={key === 'Starts' ? faCircleDot : faLocationDot} className="extent-box__icon" />
                   <div className="popup__content__shadow-box">
                     <p className="extent-box__label">{key}</p>
-                    {locationEnds[key].map(line => <p key={line} className="extent-box__text">{parse(line)}</p>)}
+                    {locationEnds[key].map(line => <p key={line} className="extent-box__text">{parseHtml(line)}</p>)}
                   </div>
                 </div>
 
@@ -271,7 +271,7 @@ export default function EventPanel(props) {
               <div className="location-box__blocks">
                 {getLocationBlocks(eventData.location_description, eventData.closest_landmark).map(lines =>
                   <div key={lines[0]}>
-                    {lines.map((line, j) => <p key={line} className={j ? 'location-box__landmark' : 'location-box__text'}>{parse(line)}</p>)}
+                    {lines.map((line, j) => <p key={line} className={j ? 'location-box__landmark' : 'location-box__text'}>{parseHtml(line)}</p>)}
                   </div>
                 )}
               </div>

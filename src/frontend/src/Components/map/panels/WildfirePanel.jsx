@@ -1,4 +1,5 @@
 // React
+import { safeUrl } from '../../shared/sanitizeHtml';
 import React, {useEffect} from 'react';
 
 // Navigation
@@ -135,7 +136,7 @@ export default function WildfirePanel(props) {
 
           {wildfire.url &&
             <div className="url-btn">
-              <a href={wildfire.url} rel="noreferrer">View details</a>
+              <a href={safeUrl(wildfire.url)} rel="noreferrer">View details</a>
             </div>
           }
         </div>

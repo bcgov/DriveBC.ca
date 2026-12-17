@@ -6,7 +6,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faLocationDot } from '@fortawesome/pro-solid-svg-icons';
 import Skeleton from 'react-loading-skeleton'
 import Button from 'react-bootstrap/Button';
-import parse from "html-react-parser";
+import { parseHtml } from '../shared/sanitizeHtml';
 
 // Internal imports
 import { getTypeDisplay, getSeverityClass } from './functions';
@@ -62,7 +62,7 @@ export default function EventCard(props) {
           <div className="header">{ showLoader ? <Skeleton /> : 'Location' }</div>
           <div className="content">
             {showLoader ? <Skeleton count={2} width={200} /> :
-              (event.display_category === 'chainUps' ? event.highway_segment_names : parse(event.location_description))}
+              (event.display_category === 'chainUps' ? event.highway_segment_names : parseHtml(event.location_description))}
           </div>
         </div>
 
@@ -77,7 +77,7 @@ export default function EventCard(props) {
           <div className="header">{ showLoader ? <Skeleton /> : 'Description' }</div>
           <div className="content">
             {showLoader ? <Skeleton count={5} /> :
-              (event.display_category === 'chainUps' ? parse(event.description) : parse(event.optimized_description))}
+              (event.display_category === 'chainUps' ? parseHtml(event.description) : parseHtml(event.optimized_description))}
           </div>
         </div>
 

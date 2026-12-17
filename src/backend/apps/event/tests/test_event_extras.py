@@ -9,6 +9,7 @@ from apps.event.templatetags.event_extras import (
     location_extent,
 )
 from django.contrib.gis.geos import LineString
+from django.template.loader import render_to_string
 from django.test import SimpleTestCase
 
 
@@ -68,3 +69,24 @@ class EventExtrasTest(SimpleTestCase):
 
     def test_location_extent_none_for_point(self):
         assert location_extent(Event(location_description='Starts: <br>8 km North of Merritt')) is None
+
+
+class EmailLocationEscapingTest(SimpleTestCase):
+    '''Feed text in alert emails must not carry markup or links into the email.'''
+    PAYLOAD = '<a href="https://evil.example">Hwy 1 & Exit 2</a>'
+
+    def test_location_blocks_are_text_only(self):
+        html = render_to_string('email/event_location_blocks.html', {'blocks': [[self.PAYLOAD]]})
+        assert '<a' not in html
+        assert 'Hwy 1 &amp; Exit 2' in html
+
+    def test_location_ends_are_text_only(self):
+        side = {'label': 'Starts', 'lines': [self.PAYLOAD], 'previous': [self.PAYLOAD], 'changed': True}
+        html = render_to_string('email/event_location_end.html', {'side': side})
+        assert '<a' not in html
+        assert html.count('Hwy 1 &amp; Exit 2') == 2
+
+    def test_entities_from_the_feed_are_decoded_once(self):
+        html = render_to_string('email/event_location_blocks.html', {'blocks': [['Hwy 97 &amp; Hwy 1']]})
+        assert 'Hwy 97 &amp; Hwy 1' in html
+        assert '&amp;amp;' not in html

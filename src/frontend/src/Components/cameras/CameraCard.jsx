@@ -33,7 +33,7 @@ import trackEvent from '../shared/TrackEvent';
 
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
-import parse from "html-react-parser";
+import { parseHtml } from '../shared/sanitizeHtml';
 
 export default function CameraCard(props) {
   /* Setup */
@@ -424,7 +424,7 @@ export default function CameraCard(props) {
         {showLoader ?
           <Skeleton /> :
 
-          <p className="label">{parse(camera.caption)}</p>
+          <p className="label">{parseHtml(camera.caption)}</p>
         }
       </div>
 

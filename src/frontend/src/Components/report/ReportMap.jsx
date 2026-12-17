@@ -1,4 +1,5 @@
 // React
+import { safeUrl } from '../shared/sanitizeHtml';
 import React, { useRef, useEffect, useState } from 'react';
 
 // External imports
@@ -459,7 +460,7 @@ export function ReportMap(props) {
                     <p className="label">Website</p>
                     <div className="data-link__group">
                       <a
-                        href={activeFeature.properties.CONTRACTOR1_WEBSITE}
+                        href={safeUrl(activeFeature.properties.CONTRACTOR1_WEBSITE)}
                         className="data-link website-link"
                         rel="noreferrer"
                         alt="contractor website link">
@@ -502,7 +503,7 @@ export function ReportMap(props) {
                     <p className="label">Website</p>
                     <div className="data-link__group">
                       <a
-                        href={activeFeature.properties.CONTRACTOR2_WEBSITE}
+                        href={safeUrl(activeFeature.properties.CONTRACTOR2_WEBSITE)}
                         className="data-link website-link"
                         rel="noreferrer"
                         alt="contractor website link">

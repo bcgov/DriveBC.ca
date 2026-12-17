@@ -1,4 +1,5 @@
 // React
+import { safeUrl } from '../../shared/sanitizeHtml';
 import React, { useEffect, useState } from 'react';
 
 // Navigation
@@ -200,7 +201,7 @@ export default function BorderCrossingPanel(props) {
 
           {borderCrossing.schedule_url &&
             <div className="schedule_url">
-              Operating times are currently not available. See <a href={borderCrossing.schedule_url} rel="noopener noreferrer">hours of operation</a> for more details.
+              Operating times are currently not available. See <a href={safeUrl(borderCrossing.schedule_url)} rel="noopener noreferrer">hours of operation</a> for more details.
             </div>
           }
 
