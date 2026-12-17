@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-from apps.cms.models import Advisory
+from apps.cms.models import Advisory, SubPage
 from apps.cms.preview import PREVIEW_MAX_AGE, is_valid_preview_token, make_preview_token
 from django.contrib.gis.geos import MultiPolygon, Polygon
 from django.core.cache import cache
@@ -66,3 +66,34 @@ class AdvisoryPreviewTokenTest(TestCase):
         with patch('django.core.signing.time.time', return_value=10**10):
             assert not is_valid_preview_token(token, self.draft)
         assert PREVIEW_MAX_AGE > 0
+
+
+class AdvisorySubpagesTest(TestCase):
+    def setUp(self):
+        cache.clear()
+        root = Page.objects.get(depth=1)
+        self.advisory = root.add_child(instance=Advisory(
+            title='Advisory', slug='with-subpages', geometry=GEOMETRY, live=False,
+            body='[{"id": "1", "type": "rich_text", "value": "Body"}]',
+        ))
+        self.advisory.save_revision().publish()
+        body = '[{"id": "1", "type": "rich_text", "value": "Sub"}]'
+        self.advisory.add_child(instance=SubPage(title='Published sub', slug='published-sub', body=body))
+        self.advisory.add_child(instance=SubPage(title='Draft sub', slug='draft-sub', body=body, live=False))
+        self.client = APIClient()
+
+    def subpage_titles(self, response):
+        return sorted(page['title'] for page in response.data['subpages'])
+
+    def test_public_responses_skip_unpublished_subpages(self):
+        listing = self.client.get('/api/cms/advisories/')
+        assert sorted(p['title'] for p in listing.data[0]['subpages']) == ['Published sub']
+
+        detail = self.client.get('/api/cms/advisories/with-subpages/', {'preview': 'true'})
+        assert self.subpage_titles(detail) == ['Published sub']
+
+    def test_authorized_preview_shows_unpublished_subpages(self):
+        token = make_preview_token(self.advisory)
+        response = self.client.get('/api/cms/advisories/with-subpages/',
+                                   {'preview': 'true', 'preview_token': token})
+        assert self.subpage_titles(response) == ['Draft sub', 'Published sub']

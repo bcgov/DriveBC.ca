@@ -26,6 +26,7 @@ class CMSViewSet(viewsets.ReadOnlyModelViewSet):
 
         """Adds request to the context of serializer"""
         context['request'] = self.request
+        context['show_draft_subpages'] = getattr(self, 'preview_authorized', False)
 
         return context
 
@@ -57,6 +58,8 @@ class CMSViewSet(viewsets.ReadOnlyModelViewSet):
             if not obj.live:
                 raise Http404
             return obj
+
+        self.preview_authorized = True
 
         # Page not published yet, just return as-is
         if not obj.live:

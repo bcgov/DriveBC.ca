@@ -56,8 +56,12 @@ class CMSSerializer(serializers.ModelSerializer):
         return res
 
     def get_subpages(self, obj):
-        # need to retrieve subpages as their specific class for serialization
-        subpages = SubPage.objects.filter(page_ptr__in=obj.get_children())
+        # need to retrieve subpages as their specific class for serialization.
+        # Unpublished subpages are only shown in an authorized preview.
+        children = obj.get_children()
+        if not self.context.get('show_draft_subpages'):
+            children = children.live()
+        subpages = SubPage.objects.filter(page_ptr__in=children)
         return SubPageSerializer(subpages, many=True).data
 
     def get_url_path(self, obj):
