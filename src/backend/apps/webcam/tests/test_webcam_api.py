@@ -153,3 +153,15 @@ class TestCameraAPI(APITestCase, BaseTest):
         assert "20260419150000" in result      # 08:00 Vancouver - start of range
         assert "20260420010000" in result      # 18:00 Vancouver - end of range
         assert "20260420020000" not in result  # 19:00 Vancouver - after
+
+    def test_load_test_route_has_no_gateway_only_actions(self):
+        # nginx blocks these actions only under /api/webcams/; the public
+        # /api/test/cameras/ route must not expose them
+        assert self.client.get('/api/test/cameras/').status_code == 200
+        assert self.client.get('/api/test/cameras/1/').status_code == 200
+
+        for action in ['originalImage/', 'timelapse/', 'timelapse/download/',
+                       'timelapse/20260419150000/']:
+            with self.subTest(action=action):
+                response = self.client.get(f'/api/test/cameras/1/{action}')
+                assert response.status_code == 404
