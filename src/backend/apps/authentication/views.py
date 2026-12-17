@@ -12,7 +12,7 @@ from django.template.loader import render_to_string
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import mixins, permissions, status, viewsets
-from rest_framework.authentication import BasicAuthentication, SessionAuthentication
+from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -66,7 +66,7 @@ class FavouritedCamerasViewset(viewsets.ModelViewSet):
     queryset = FavouritedCameras.objects.all()
     serializer_class = FavouritedCamerasSerializer
     permission_classes = [permissions.IsAuthenticated]
-    authentication_classes = [SessionAuthentication, BasicAuthentication]
+    authentication_classes = [SessionAuthentication]
 
     def get_queryset(self):
         return self.request.user.webcams.all()
@@ -143,7 +143,7 @@ class SavedRoutesViewset(viewsets.ModelViewSet):
     queryset = SavedRoutes.objects.all()
     serializer_class = SavedRoutesSerializer
     permission_classes = [permissions.IsAuthenticated]
-    authentication_classes = [SessionAuthentication, BasicAuthentication]
+    authentication_classes = [SessionAuthentication]
 
     def get_queryset(self):
         return self.request.user.routes.all().order_by('-created_at')
@@ -202,7 +202,7 @@ class EmailSubscriptionViewset(viewsets.ModelViewSet):
     queryset = EmailSubscription.objects.all()
     serializer_class = EmailSubscriptionSerializer
     permission_classes = [permissions.IsAuthenticated]
-    authentication_classes = [SessionAuthentication, BasicAuthentication]
+    authentication_classes = [SessionAuthentication]
 
     def get_queryset(self):
         return self.request.user.email_subscriptions.all().order_by('-created_at')
@@ -312,7 +312,7 @@ class DriveBCUserViewset(mixins.DestroyModelMixin, viewsets.GenericViewSet):
     queryset = DriveBCUser.objects.all()
     serializer_class = DriveBCUserSerializer
     permission_classes = [IsAuthenticated]
-    authentication_classes = [SessionAuthentication, BasicAuthentication]
+    authentication_classes = [SessionAuthentication]
     lookup_field = 'username'
 
     def get_object(self):
