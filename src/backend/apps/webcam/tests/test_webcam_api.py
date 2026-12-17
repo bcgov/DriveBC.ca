@@ -165,3 +165,25 @@ class TestCameraAPI(APITestCase, BaseTest):
             with self.subTest(action=action):
                 response = self.client.get(f'/api/test/cameras/1/{action}')
                 assert response.status_code == 404
+
+    def test_staff_only_responses_are_not_cacheable(self):
+        # nginx caches /api/ responses without regard to cookies
+        from apps.authentication.models import DriveBCUser
+        from django.http import HttpResponse
+
+        staff = DriveBCUser.objects.create_user(username='staff', email='staff@example.com', is_staff=True)
+        self.client.force_login(staff)
+
+        impls = {
+            'admin-originalImage/': '_original_image_impl',
+            'admin-timelapse/': '_timelapse_impl',
+            'admin-timelapse/20260419150000/': '_timelapse_image_impl',
+            'admin-timelapse/download/': '_download',
+        }
+        for action, impl in impls.items():
+            with self.subTest(action=action), \
+                    patch(f'apps.webcam.views.CameraViewSet.{impl}', return_value=HttpResponse('ok')):
+                response = self.client.get(f'/api/webcams/1/{action}')
+                assert response.status_code == 200
+                assert 'private' in response['Cache-Control']
+                assert 'no-store' in response['Cache-Control']

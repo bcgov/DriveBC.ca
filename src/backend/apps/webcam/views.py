@@ -1,3 +1,4 @@
+import functools
 from apps.shared.enums import CacheKey, CacheTimeout
 from apps.shared.views import CachedListModelMixin
 from apps.webcam.models import Webcam
@@ -17,6 +18,7 @@ from botocore.config import Config
 from django.utils.dateparse import parse_date
 from zipstream import ZipStream, ZIP_DEFLATED
 from django.utils import timezone
+from django.utils.cache import add_never_cache_headers
 from django.urls import reverse
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework.permissions import IsAdminUser, AllowAny
@@ -33,6 +35,21 @@ class WebcamAPI(CachedListModelMixin):
     serializer_class = WebcamSerializer
     cache_key = CacheKey.WEBCAM_LIST
     cache_timeout = CacheTimeout.WEBCAM_LIST
+
+def staff_only_response(view):
+    """
+    Mark a staff-only response as private and uncacheable. nginx caches /api/
+    responses without regard to cookies, so a staff response could otherwise
+    be served to the next caller.
+    """
+    @functools.wraps(view)
+    def wrapper(self, request, *args, **kwargs):
+        response = view(self, request, *args, **kwargs)
+        add_never_cache_headers(response)
+        return response
+
+    return wrapper
+
 
 @extend_schema_view(
     list=extend_schema(exclude=True),
@@ -324,9 +341,9 @@ class CameraViewSet(WebcamAPI, viewsets.ReadOnlyModelViewSet):
         url_path='admin-originalImage',
         permission_classes=[IsAdminUser],
     )
+    @staff_only_response
     def original_image_admin(self, request, pk=None):
         user = request.user
-        print(user, user.is_authenticated, user.is_staff)
         if not user.is_authenticated or not user.is_staff:
             return Response({"detail": "Admin access required."}, status=status.HTTP_403_FORBIDDEN)
         return self._original_image_impl(pk)
@@ -337,6 +354,7 @@ class CameraViewSet(WebcamAPI, viewsets.ReadOnlyModelViewSet):
         url_path='admin-timelapse',
         permission_classes=[IsAdminUser],
     )
+    @staff_only_response
     def timelapse_admin(self, request, pk=None):
         user = request.user
         if not user.is_authenticated or not user.is_staff:
@@ -349,6 +367,7 @@ class CameraViewSet(WebcamAPI, viewsets.ReadOnlyModelViewSet):
         url_path=r'admin-timelapse/(?P<filename>[0-9]{14})',
         permission_classes=[IsAdminUser],
     )
+    @staff_only_response
     def timelapse_image_admin(self, request, pk=None, filename=None):
         user = request.user
         if not user.is_authenticated or not user.is_staff:
@@ -356,10 +375,12 @@ class CameraViewSet(WebcamAPI, viewsets.ReadOnlyModelViewSet):
         return self._timelapse_image_impl(request, pk, filename)
 
     @action(
-            detail=True, 
-            methods=['get'], 
-            url_path='admin-timelapse/download'
-            )
+        detail=True,
+        methods=['get'],
+        url_path='admin-timelapse/download',
+        permission_classes=[IsAdminUser],
+    )
+    @staff_only_response
     def download_admin(self, request, pk=None):
         user = request.user
         if not user.is_authenticated or not user.is_staff:
