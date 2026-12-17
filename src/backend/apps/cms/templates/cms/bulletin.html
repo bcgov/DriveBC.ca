@@ -10,11 +10,8 @@
 
 {% block content %}
 <div class="title">
-    <h1>{{ page.title|safe }}</h1>
-    <h2>Published at {{ page.created_at|safe }}</h2>
-    <h2>Last updated at {{ page.modified_at|safe }}</h2>
-    <div class="description">
-        {{ page.description|safe }}
-    </div>
+    <h1>{{ page.title }}</h1>
+    <h2>Published at {{ page.created_at }}</h2>
+    <h2>Last updated at {{ page.modified_at }}</h2>
 </div>
 {% endblock %}
