@@ -1,5 +1,6 @@
 from allauth.account.decorators import secure_admin_login
 from allauth.account.views import LogoutView as AllauthLogoutView
+from apps.authentication.idir import is_idir_session
 from django.conf import settings
 from django.shortcuts import redirect
 from django.urls import include, path
@@ -37,7 +38,7 @@ def require_idir_auth(view_func):
         if user.is_anonymous:
             return reject_request(request)
 
-        if user.username.endswith('azureidir'):
+        if is_idir_session(request):
             return view_func(request, *args, **kwargs)
 
         return redirect("cms_denied_idir")

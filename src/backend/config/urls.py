@@ -3,6 +3,7 @@ import os
 from allauth.account import views
 from allauth.account.decorators import secure_admin_login
 from apps.authentication import views as auth_views
+from apps.authentication.idir import is_idir_session
 from apps.cms.sitemaps import (
     AdvisorySitemap,
     BulletinSitemap,
@@ -48,7 +49,7 @@ def admin_permission_denied_handler(request, exception):
     If IDIR use is required, authenicated IDIR accounts get the request
     access page; other requests get app specific denial page.
     '''
-    if settings.FORCE_IDIR_AUTHENTICATION and request.user.username.endswith('azureidir'):
+    if settings.FORCE_IDIR_AUTHENTICATION and is_idir_session(request):
         return redirect('admin-request-access')
 
     return defaults.permission_denied(request, exception,
@@ -60,7 +61,7 @@ def cms_permission_denied_handler(request, exception):
     If IDIR use is required, authenicated IDIR accounts get the request
     access page; other requests get app specific denial page.
     '''
-    if settings.FORCE_IDIR_AUTHENTICATION and request.user.username.endswith('azureidir'):
+    if settings.FORCE_IDIR_AUTHENTICATION and is_idir_session(request):
         return redirect('admin-request-access')
 
     return defaults.permission_denied(request, exception,

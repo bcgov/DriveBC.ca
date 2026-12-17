@@ -22,7 +22,8 @@ class DriveBCAdminSite(AdminSite):
         is_staff = super().has_permission(request)
 
         if settings.FORCE_IDIR_AUTHENTICATION:
-            return is_staff and request.user.username.endswith('azureidir')
+            from apps.authentication.idir import is_idir_session
+            return is_staff and is_idir_session(request)
 
         return is_staff
 
