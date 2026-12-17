@@ -8,6 +8,7 @@ import { Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 import { memoize } from "proxy-memoize";
 import { useDispatch, useSelector } from 'react-redux';
 import { updateFavCams, updateFavRoutes, updateEmailSubscriptions } from './slices/userSlice';
+import { logoutDispatch } from './Components/data/account';
 import { updateAreas } from './slices/feedsSlice';
 import { updateSearchedRoutes, updateSearchLocationFrom, updateSearchLocationTo } from "./slices/index";
 
@@ -197,6 +198,12 @@ function App() {
       // if (!authContext.consent && !authContext.attempted_consent) {
       //   setShowConsentModal(true);
       // }
+
+    // Signed out, or the session ended in another tab or expired: clear the
+    // previous user's saved routes, cameras and subscriptions from storage.
+    // Maintenance mode skips the session check, so there's nothing to go on.
+    } else if (!isMaintenanceMode) {
+      logoutDispatch(dispatch, selectedRoute, searchedRoutes);
     }
   }, [authContext]);
 
