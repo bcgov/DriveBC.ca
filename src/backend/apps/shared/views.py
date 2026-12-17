@@ -1,3 +1,4 @@
+import os
 import re
 
 from apps.shared.enums import SUBJECT_CHOICES, SUBJECT_TITLE, CacheKey, CacheTimeout
@@ -13,6 +14,7 @@ from django.http import HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.template.loader import render_to_string
 from django.urls import re_path
+from django.utils.http import content_disposition_header
 from django.views.static import serve
 from drf_recaptcha.fields import ReCaptchaV3Field
 from rest_framework import serializers, status, viewsets
@@ -218,8 +220,31 @@ class AppTestViewSet(APIView):
         return Response("1")
 
 
+# Uploaded files that browsers may show in the page; everything else downloads
+INLINE_MEDIA_EXTENSIONS = {'.pdf', '.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif'}
+
+
+def serve_media(request, path, document_root=None, show_indexes=False):
+    '''
+    Serve an uploaded file so it can't run script on our origin.
+
+    CMS editors can upload documents, which are served from the main site.
+    Like Wagtail's own document view, block scripts and content sniffing, and
+    make anything that isn't a PDF or an image download instead of opening.
+    '''
+    response = serve(request, path, document_root=document_root, show_indexes=show_indexes)
+    response['Content-Security-Policy'] = "default-src 'none'"
+    response['X-Content-Type-Options'] = 'nosniff'
+
+    if os.path.splitext(path)[1].lower() not in INLINE_MEDIA_EXTENSIONS:
+        response['Content-Disposition'] = content_disposition_header(
+            as_attachment=True, filename=os.path.basename(path))
+
+    return response
+
+
 # TO BE REMOVED IN PRODUCTION
-def static_override(prefix, view=serve, **kwargs):
+def static_override(prefix, view=serve_media, **kwargs):
     return [
         re_path(
             r"^%s(?P<path>.*)$" % re.escape(prefix.lstrip("/")), view, kwargs=kwargs

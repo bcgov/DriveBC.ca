@@ -47,7 +47,15 @@ HUEY = {
 WAGTAIL_SITE_NAME = 'DriveBC'
 WAGTAILEMBEDS_RESPONSIVE_HTML = True
 WAGTAILADMIN_BASE_URL = env("FRONTEND_BASE_URL", default="http://localhost:3000/").rstrip("/")
+# Documents link straight to /django-media/, which is public. Wagtail's own
+# serve view lives under /drivebc-cms/, which nginx limits to government IPs.
+# The headers that keep uploads from running script are set by serve_media.
 WAGTAILDOCS_SERVE_METHOD = 'direct'
+WAGTAILDOCS_EXTENSIONS = [
+    'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+    'odt', 'ods', 'odp', 'csv', 'txt', 'zip',
+    'jpg', 'jpeg', 'png', 'gif', 'webp',
+]
 
 # reCAPTCHA
 DRF_RECAPTCHA_SECRET_KEY = env("DJANGO_RECAPTCHA_SECRET_KEY")
