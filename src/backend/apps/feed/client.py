@@ -1,4 +1,5 @@
 import logging
+import time
 from datetime import datetime
 from typing import Dict
 from urllib.parse import urljoin
@@ -38,7 +39,6 @@ from django.conf import settings
 from django.contrib.gis.geos import Point
 from django.core.cache import cache
 from rest_framework.exceptions import ValidationError
-from rest_framework.response import Response
 
 # Maps the key for our client API's serializer fields to the matching pair of
 # the source API's DataSetName and DisplayName fields
@@ -562,29 +562,48 @@ class FeedClient:
         """Get data feed for list of objects."""
         rest_stop_api_url = settings.DRIVEBC_REST_STOP_API_BASE_URL
 
-        try:
-            response = requests.get(rest_stop_api_url)
-            response.raise_for_status()
-            data = response.json()
-            json_response = data
-            json_objects = []
-            for entry in json_response["features"]:
-                rest_stop_id = entry['id']
-                geometry = entry["geometry"]
-                properties = entry["properties"]
-                bbox = entry["bbox"]
-                rest_stop_data = {
-                        'rest_stop_id': rest_stop_id,
-                        'geometry': geometry,
-                        'properties': properties,
-                        'bbox': bbox,
-                    }
+        max_attempts = 3
+        for attempt in range(max_attempts):
+            try:
+                response = requests.get(rest_stop_api_url, timeout=15.0)
+                response.raise_for_status()
+                break
+            except requests.RequestException as error:
+                error_response = getattr(error, "response", None)
+                status_code = error_response.status_code if error_response else None
+                retryable = (
+                    isinstance(error, (requests.ConnectionError, requests.Timeout))
+                    or status_code in (408, 429)
+                    or (status_code is not None and status_code >= 500)
+                )
+                if not retryable or attempt == max_attempts - 1:
+                    raise
 
-                serializer = serializer_cls(data=rest_stop_data, many=isinstance(rest_stop_data, list))
-                json_objects.append(rest_stop_data)
+                logger.warning(
+                    "REST stop feed request failed (attempt %s/%s), retrying: %s",
+                    attempt + 1,
+                    max_attempts,
+                    error,
+                )
+                time.sleep(2 ** attempt)
 
-        except requests.RequestException as e:
-            return Response({"error": f"Error fetching data from rest stop API: {str(e)}"}, status=500)
+        data = response.json()
+        json_response = data
+        json_objects = []
+        for entry in json_response["features"]:
+            rest_stop_id = entry['id']
+            geometry = entry["geometry"]
+            properties = entry["properties"]
+            bbox = entry["bbox"]
+            rest_stop_data = {
+                    'rest_stop_id': rest_stop_id,
+                    'geometry': geometry,
+                    'properties': properties,
+                    'bbox': bbox,
+                }
+
+            serializer = serializer_cls(data=rest_stop_data, many=isinstance(rest_stop_data, list))
+            json_objects.append(rest_stop_data)
 
         try:
             serializer.is_valid(raise_exception=True)

@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 from apps.feed.client import OPEN511, FeedClient
 from apps.feed.constants import REST_STOP
 from apps.feed.serializers import EventAPISerializer
@@ -312,6 +313,64 @@ class TestFeedClientRestStop(BaseTest):
         from apps.feed.serializers import RestStopSerializer
         result = self.client.get_rest_stop_list_feed(REST_STOP, 'reststop', RestStopSerializer)
         assert result is not None
+
+    def test_get_rest_stop_list_feed_retries_transient_connection_error(self):
+        mock_response = create_mock_response(200, {
+            'features': [{'id': '1', 'geometry': {}, 'properties': {}, 'bbox': []}]
+        })
+
+        with patch('time.sleep') as mock_sleep, \
+                patch('apps.feed.client.requests.get') as mock_get:
+            mock_get.side_effect = [requests.ConnectionError("feed unavailable"), mock_response]
+
+            from apps.feed.serializers import RestStopSerializer
+            result = self.client.get_rest_stop_list_feed(
+                REST_STOP, 'reststop', RestStopSerializer
+            )
+
+        assert result is not None
+        assert mock_get.call_count == 2
+        assert mock_get.call_args.kwargs['timeout'] == 15.0
+        mock_sleep.assert_called_once_with(1)
+
+    def test_get_rest_stop_list_feed_retries_transient_http_error(self):
+        from apps.feed.serializers import RestStopSerializer
+
+        for status_code in (408, 429, 503):
+            with self.subTest(status_code=status_code):
+                error_response = create_mock_response(status_code)
+                error_response.raise_for_status.side_effect = requests.HTTPError(
+                    response=error_response
+                )
+                mock_response = create_mock_response(200, {
+                    'features': [{'id': '1', 'geometry': {}, 'properties': {}, 'bbox': []}]
+                })
+
+                with patch('time.sleep') as mock_sleep, \
+                        patch('apps.feed.client.requests.get') as mock_get:
+                    mock_get.side_effect = [error_response, mock_response]
+
+                    result = self.client.get_rest_stop_list_feed(
+                        REST_STOP, 'reststop', RestStopSerializer
+                    )
+
+                assert result is not None
+                assert mock_get.call_count == 2
+                mock_sleep.assert_called_once_with(1)
+
+    def test_get_rest_stop_list_feed_does_not_retry_permanent_http_error(self):
+        error_response = create_mock_response(404)
+        error_response.raise_for_status.side_effect = requests.HTTPError(
+            response=error_response
+        )
+        with patch('apps.feed.client.requests.get', return_value=error_response) as mock_get:
+            from apps.feed.serializers import RestStopSerializer
+            with pytest.raises(requests.HTTPError):
+                self.client.get_rest_stop_list_feed(
+                    REST_STOP, 'reststop', RestStopSerializer
+                )
+
+        mock_get.assert_called_once()
 
     @patch('apps.feed.client.FeedClient.get_rest_stop_list_feed')
     def test_get_rest_stop_list(self, mock_get_list_feed):

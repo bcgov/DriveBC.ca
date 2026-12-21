@@ -2,9 +2,10 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
+import requests
 from apps.feed.client import FeedClient
 from apps.rest.models import RestStop
-from apps.rest.tasks import populate_rest_stop_from_data
+from apps.rest.tasks import populate_all_rest_stop_data, populate_rest_stop_from_data
 from apps.rest.tests.test_data.rest_stop_parsed_feed import json_feed
 from apps.shared.tests import BaseTest, MockResponse
 
@@ -91,6 +92,13 @@ class TestRestStopModel(BaseTest):
         rest_stop_one = RestStop.objects.get(rest_stop_id="1464192")
         assert rest_stop_one.location.y == -119.31978552
         assert rest_stop_one.location.x == 52.98061363
+
+    @patch('time.sleep')
+    @patch('apps.feed.client.requests.get', side_effect=requests.ConnectionError("feed unavailable"))
+    def test_populate_rest_stops_propagates_feed_request_error(self, mock_get, _mock_sleep):
+        with self.assertRaises(requests.ConnectionError):
+            populate_all_rest_stop_data()
+        self.assertEqual(mock_get.call_count, 3)
 
     @patch('apps.feed.client.FeedClient.get_rest_stop_list')
     def test_populate_and_update_rest_stop(self, mock_requests_get):
