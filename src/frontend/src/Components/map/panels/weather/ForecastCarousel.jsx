@@ -59,9 +59,13 @@ export default function ForecastCarousel(props) {
 
             let temperature = isLocal 
                 ? (index === 0 ? forecast.High : forecast.Low)
-                : forecast.Temperatures.Temperature.Value;
+                : forecast.Temperatures?.Temperature?.Value;
             
             if (temperature && typeof temperature === 'string') temperature = temperature.replace('.', '');
+            const hasTemperature = temperature !== null
+              && temperature !== undefined
+              && String(temperature).trim() !== ''
+              && Number.isFinite(Number(temperature));
 
             return (
               <div key={index} className={`embla__slide ${currentPane !== index ? 'inactive' : ''}`}>
@@ -71,9 +75,11 @@ export default function ForecastCarousel(props) {
                       <WeatherIcon className="weather-icon" code={code} />
                       {displayPeriod}
                     </p>
-                    <p className="forecast-temp-text">
-                      {index === 0 ? "High of " : "Low of "}{Math.round(temperature)}&deg;
-                    </p>
+                    {hasTemperature && (
+                      <p className="forecast-temp-text">
+                        {index === 0 ? "High of " : "Low of "}{Math.round(temperature)}&deg;
+                      </p>
+                    )}
                   </header>
                   <p className="forecast-text">{text}</p>
                 </div>

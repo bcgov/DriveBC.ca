@@ -66,6 +66,12 @@ export default function ForecastCard(props) {
   }
 
   const getForecastCard = (forecast, index) => {
+    const temperature = forecast.Temperatures?.Temperature?.Value;
+    const hasTemperature = temperature !== null
+      && temperature !== undefined
+      && String(temperature).trim() !== ''
+      && Number.isFinite(Number(temperature));
+
     return (
       <div key={forecast.Period.TextForecastName} className="forecast-card">
         <div className="header">
@@ -74,9 +80,11 @@ export default function ForecastCard(props) {
             {forecast.Period.TextForecastName}
           </p>
 
-          <p className="forecast-temp-text">
-            {index == 0 ? "High of " : "Low of "}{getTemperatureText(forecast.Temperatures.Temperature.Value)}&deg;
-          </p>
+          {hasTemperature && (
+            <p className="forecast-temp-text">
+              {index == 0 ? "High of " : "Low of "}{getTemperatureText(temperature)}&deg;
+            </p>
+          )}
         </div>
 
         <p className="forecast-text-summary">{forecast.TextSummary}</p>
