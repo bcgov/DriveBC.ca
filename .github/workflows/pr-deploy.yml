@@ -216,7 +216,7 @@ jobs:
           ./infrastructure/main \
           --set django.apigateway.enabled=false \
           --set-string django.deployment.env.postgresSecret="$PR_DB_SECRET" \
-          --set-string django.deployment.env.variables.RIDE_EVENT_API_URL="$RIDE_EVENT_API_URL" \
+          --set-string django.deployment.rideEventApiUrl="$RIDE_EVENT_API_URL" \
           --set-string django.deployment.frontendBaseUrl="${PREVIEW_URL}/" \
           --set-string django.deployment.redisHost="${PR_RELEASE}-redis" \
           --set-string django.fullnameOverride="${PR_RELEASE}-django" \
@@ -245,6 +245,7 @@ jobs:
           --set static.route.vanityurl.enabled=false \
           --set-string tasks.deployment.env.postgresSecret="$PR_DB_SECRET" \
           --set-string tasks.deployment.redisHost="${PR_RELEASE}-redis" \
+          --set-string tasks.deployment.rideEventApiUrl="$RIDE_EVENT_API_URL" \
           --set-string tasks.deployment.volumes.claimName="${PR_RELEASE}-django-app-images" \
           --set-string tasks.fullnameOverride="${PR_RELEASE}-tasks" \
           --set-string tasks.image.tag="$PR_IMAGE_TAG" \
@@ -347,6 +348,7 @@ jobs:
         PR: ${{ github.event.pull_request.number }}
         PR_RELEASE: ${{ needs.setup.outputs.helm_release_name }}
         PR_IMAGE_TAG: ${{ needs.setup.outputs.tag_for_helm }}
+        RIDE_EVENT_API_URL: ${{ steps.deploy.outputs.ride_event_api_url }}
       run: |
         DB_DEPLOYMENT="deployment/pr-${PR}-drivebc-db"
         POPULATED="$(oc get "$DB_DEPLOYMENT" -o jsonpath='{.metadata.annotations.drivebc\.gov\.bc\.ca/initial-feed-data-populated}')"
@@ -368,11 +370,15 @@ jobs:
           exit 1
         fi
 
+        # Vault's RIDE_EVENT_API_URL points at dev RIDE; export this PR's after sourcing it,
+        # as the pod's command does.
         oc exec "pod/${POD}" -- sh -c '
           set -e
           . /vault/secrets/secrets.env
+          echo "RIDE_EVENT_API_URL from Vault: ${RIDE_EVENT_API_URL:-unset}; using $2"
           export REDIS_HOST="$1"
+          export RIDE_EVENT_API_URL="$2"
           python manage.py populate_initial_feed_data
-        ' sh "${PR_RELEASE}-redis"
+        ' sh "${PR_RELEASE}-redis" "$RIDE_EVENT_API_URL"
 
         oc annotate "$DB_DEPLOYMENT" drivebc.gov.bc.ca/initial-feed-data-populated=true --overwrite

@@ -10,6 +10,7 @@ image:
 deployment:
   frontendBaseUrl: ""
   redisHost: ""
+  rideEventApiUrl: ""
   resources:
     requests:
       cpu: 50m

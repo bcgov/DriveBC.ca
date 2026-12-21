@@ -9,6 +9,7 @@ image:
 
 deployment:
   redisHost: ""
+  rideEventApiUrl: ""
   resources:
     requests:
       cpu: 75m
