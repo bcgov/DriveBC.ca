@@ -15,7 +15,7 @@ deployment:
       memory: 1Gi
     limits:
       cpu: 1000m # Syncthing should have a CPU Limit as it has been known to use all available CPU on the node if not limited.
-      memory: 1250Mi
+      memory: 1750Mi
   volumeMounts: # List of volume mounts for the deployment. Can add as many as needed.
     - name: prod-drivebc-syncthing
       mountPath: /var/syncthing
