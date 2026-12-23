@@ -42,6 +42,12 @@ spec:
           emptyDir: {}
       initContainers:
         - name: config-init
+          resources:
+            requests:
+              cpu: {{ .Values.deployment.resources.requests.cpu  }}
+              memory: {{ .Values.deployment.resources.requests.memory  }}
+            limits:
+              memory: {{ .Values.deployment.resources.limits.memory  }}
           image: "{{ .Values.image.repository  }}:{{ .Values.image.tag  }}"
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "/tmp/generate-config.sh"]

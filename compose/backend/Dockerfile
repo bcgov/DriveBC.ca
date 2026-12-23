@@ -72,6 +72,15 @@ RUN sed -i 's/\r$//g' /entrypoint /start.sh /start_tasks.sh /start_tasks_openshi
 
 COPY ./src/backend /app/backend
 
+# seed_data creates admin users and sample CMS pages.  Only dev builds pass
+# INCLUDE_SEED_DATA=true; test and UAT images leave it out, and prod deploys
+# the UAT image, so prod never has the command
+ARG INCLUDE_SEED_DATA=false
+RUN if [ "$INCLUDE_SEED_DATA" != "true" ]; then \
+      rm -f apps/cms/management/commands/seed_data.py \
+            apps/cms/tests/test_seed_data.py; \
+    fi
+
 RUN mkdir -p /app/static /app/media \
  && chgrp -R 0 /app/static /app/media \
  && chmod -R g=u /app/static /app/media \

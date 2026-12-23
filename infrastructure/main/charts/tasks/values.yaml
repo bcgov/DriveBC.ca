@@ -8,6 +8,8 @@ image:
   tag: latest
 
 deployment:
+  redisHost: ""
+  rideEventApiUrl: ""
   resources:
     requests:
       cpu: 75m

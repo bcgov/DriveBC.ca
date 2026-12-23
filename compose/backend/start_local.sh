@@ -17,7 +17,10 @@ python manage.py createsuperuser \
     --username $DJANGO_SUPERUSER_USERNAME \
     --email $DJANGO_SUPERUSER_EMAIL || true 2> /dev/null
 
-echo 'creating superuser done; starting service'
+echo 'creating superuser done; seeding admins and sample content'
+python manage.py seed_data || echo 'seed_data failed; starting without sample data'
+
+echo 'seeding done; starting service'
 # python manage.py runserver 0.0.0.0:8000
 #trap : TERM INT; sleep 9999999999d & wait
 export DJANGO_SETTINGS_MODULE=config.settings

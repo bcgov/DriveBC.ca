@@ -1,11 +1,102 @@
-name: PR Cleanup Placeholder
+name: Cleanup PR Environment
+# Tears down the PR application and temporary database, and deletes the preview URL comment,
+# when the `Preview` label is removed or the PR is closed.
+# It can also be run manually with a PR number.
 
 on:
+  pull_request:
+    types: [closed, unlabeled]
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to clean up (ie `239`)
+        required: true
+        type: number
+
+# Same group as the deploy workflow, so cleanup waits for any in-flight deploy
+# instead of racing it, and a later deploy waits for the cleanup.
+# Removing a label other than Preview gets its own group, so it never replaces a waiting run.
+concurrency:
+  group: pr-env-${{ github.event.pull_request.number || github.event.inputs.pr_number }}${{ github.event.action == 'unlabeled' && github.event.label.name != 'Preview' && format('-skip-{0}', github.run_id) || '' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  PR: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
 
 jobs:
-  hello:
-    runs-on: ubuntu-latest
+  teardown:
+    name: Remove PR ${{ github.event.pull_request.number || github.event.inputs.pr_number }} environment
+    # Fork PRs never got an environment, so there is nothing to remove
+    # `unlabeled` fires for every label; only `Preview` means "tear the preview down".
+    # Closing always runs, even without the label, in case an earlier cleanup failed.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       (github.event.action == 'closed' ||
+        (github.event.action == 'unlabeled' && github.event.label.name == 'Preview')))
+    runs-on:
+      group: Larger Runners - OpenShift Static-IP
+    # Later runs for the PR wait for this one, so a hung cleanup must not hold them.
+    timeout-minutes: 20
+    environment: dev
     steps:
-      - name: Say hello
-        run: echo "Hello, world!"
+      - name: Validate PR number
+        run: |
+          if [[ ! "$PR" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid PR number: $PR" >&2
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: OC Setup
+        uses: ./.github/actions/oc-setup
+        with:
+          server: ${{ vars.OPENSHIFT_GOLD_SERVER }}
+          token: ${{ secrets.OPENSHIFT_GOLD_TOKEN }}
+          namespace: ${{ vars.OPENSHIFT_NAMESPACE }}
+
+      # App first, then the database it depends on
+      - name: Uninstall application release
+        run: |
+          RELEASE="$(helm list --deployed --failed --pending --uninstalling \
+            --short --filter "^pr-${PR}-drivebc$")"
+          if [ -n "$RELEASE" ]; then
+            helm uninstall "$RELEASE" --wait --timeout 5m
+          else
+            echo "Release pr-${PR}-drivebc not found, skipping"
+          fi
+
+          # helm's --wait can return while pods are still shutting down
+          oc wait pods -l "app.kubernetes.io/instance=pr-${PR}-drivebc" --for=delete --timeout=5m
+
+      - name: Remove PR database
+        run: |
+          oc delete deployment,service,networkpolicy,pvc,secret \
+            -l "app.kubernetes.io/instance=pr-${PR}-drivebc-db" \
+            --ignore-not-found --wait
+
+      # Runs only after the teardown succeeds, so the links stay up while anything is still running.
+      - name: Remove preview URL comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Same match as pr-deploy.yml: only this workflow's comments, current or earlier format.
+          COMMENT_IDS="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and ((.body | startswith("OpenShift URLs for the PR Deployment:")) or (.body | startswith("Preview environment:")))) | .id')"
+
+          if [ -z "$COMMENT_IDS" ]; then
+            echo "No preview comment on PR ${PR}"
+            exit 0
+          fi
+
+          for COMMENT_ID in $COMMENT_IDS; do
+            gh api -X DELETE "repos/${REPO}/issues/comments/${COMMENT_ID}"
+            echo "Deleted preview comment ${COMMENT_ID}"
+          done
