@@ -372,13 +372,9 @@ async def _handle_message(message: aio_pika.IncomingMessage):
     timestamp_utc = message.headers.get("timestamp", "unknown")
     camera_status = await sync_to_async(db_retry(calculate_camera_status))(camera_id, timestamp_utc)
 
-    timestamp_local = await sync_to_async(db_retry(generate_local_timestamp))(
-        db_data, camera_id, timestamp_utc
-    )
-
     try:
         await asyncio.wait_for(
-            handle_image_message(camera_id, message.body, timestamp_local, camera_status),
+            handle_image_message(camera_id, message.body, timestamp_utc, camera_status),
             timeout=120
         )
     except asyncio.TimeoutError:
@@ -749,25 +745,21 @@ def push_to_s3(image_bytes: bytes, camera_id: str, is_original: bool, timestamp:
             else:
                 logger.info(f"Original image saved to s3 at {key}")
 
-async def is_camera_pushed_too_soon(camera_id: str, timestamp: str):
+async def is_camera_pushed_too_soon(camera_id: str, timestamp_utc: str):
     image = await sync_to_async(_get_latest_image)(camera_id)
     if not image:
         return False
     last_modified = image.timestamp
     dt_last_modified_str = last_modified.isoformat(sep=" ")
     dt_last_modified = datetime.fromisoformat(dt_last_modified_str)
-    # convert to seconds
-    millis_last_modified = int(dt_last_modified.timestamp())
 
     # parse pushed in timestamp
-    dt_pushed_in = datetime.strptime(timestamp, "%Y%m%d%H%M%S%f")
-    dt_pushed_in_utc = dt_pushed_in.astimezone(ZoneInfo("UTC"))
+    dt_pushed_in_utc = datetime.strptime(
+        timestamp_utc, "%Y%m%d%H%M%S%f"
+    ).replace(tzinfo=ZoneInfo("UTC"))
 
-    # convert to seconds
-    millis_pushed_in = int(dt_pushed_in_utc.timestamp())
-    diff = millis_pushed_in - millis_last_modified
-    shred_interval = int(os.getenv("SECONDS_BETWEEN_IMAGE_UPLOADS"))
-    if diff < shred_interval:
+    diff = (dt_pushed_in_utc - dt_last_modified).total_seconds()
+    if diff < 60:
         return True
     return False
 
@@ -796,9 +788,8 @@ async def refresh_camera_cache(camera_id: str):
     except Exception as e:
         logger.warning(f"Failed to refresh camera metadata cache: {e}")
 
-async def handle_image_message(camera_id: str, body: bytes, timestamp: str, camera_status: dict):
+async def handle_image_message(camera_id: str, body: bytes, timestamp_utc: str, camera_status: dict):
     await refresh_camera_cache(camera_id)
-    # timestamp is in local time
     webcams = [cam for cam in db_data if cam['id'] == int(camera_id)]
     webcam = webcams[0] if webcams else None
 
@@ -806,15 +797,16 @@ async def handle_image_message(camera_id: str, body: bytes, timestamp: str, came
         logger.warning(f"Camera {camera_id} not found in camera metadata cache, skipping.")
         return
 
-    camera_pushed_too_soon = await is_camera_pushed_too_soon(camera_id, timestamp)
+    tz = get_timezone(webcam)
+    camera_pushed_too_soon = await is_camera_pushed_too_soon(camera_id, timestamp_utc)
     if camera_pushed_too_soon:
         logger.warning(f"Camera {camera_id} pushed too soon, skipping.")
         return
 
-    tz = get_timezone(webcam)
-    naive_dt = datetime.strptime(timestamp, "%Y%m%d%H%M%S%f")
-    local_dt = naive_dt.replace(tzinfo=ZoneInfo(tz))
-    utc_dt = local_dt.astimezone(ZoneInfo("UTC"))
+    timestamp_local = generate_local_timestamp(db_data, camera_id, timestamp_utc)
+    utc_dt = datetime.strptime(
+        timestamp_utc, "%Y%m%d%H%M%S%f"
+    ).replace(tzinfo=ZoneInfo("UTC"))
     utc_timestamp_str = utc_dt.strftime("%Y%m%d%H%M%S")
     save_original_image_to_pvc(camera_id, body)
     push_to_s3(body, camera_id, True, utc_timestamp_str)
@@ -826,14 +818,14 @@ async def handle_image_message(camera_id: str, body: bytes, timestamp: str, came
 
     watermarked_image_bytes = None
     blank_out_image_bytes = None
-    watermarked_image_bytes = watermark(webcam, body, tz, timestamp)
+    watermarked_image_bytes = watermark(webcam, body, tz, timestamp_local)
     # webcam is_on comes from Webcam SQL db
     if webcam.get('is_on'):
         if watermarked_image_bytes is None:
             logger.warning(f"Watermarking failed for camera {camera_id}. Skipping save and DB insert.")
             return
     else:
-        blank_out_image_bytes = blank_out_image(webcam, body, tz, timestamp)
+        blank_out_image_bytes = blank_out_image(webcam, body, tz, timestamp_local)
         if blank_out_image_bytes is None:
             logger.warning(f"Watermarking failed for camera {camera_id}. Skipping save and DB insert.")
             return

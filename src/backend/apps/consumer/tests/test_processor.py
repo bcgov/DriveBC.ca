@@ -1,7 +1,7 @@
 import os
 from PIL import Image
 from unittest.mock import patch, MagicMock, AsyncMock, mock_open
-from datetime import datetime
+from datetime import datetime, timezone
 import io
 
 from aiormq import AMQPConnectionError
@@ -230,7 +230,7 @@ class TestVerifyImage(TestCase):
 
         self.assertFalse(result)
 
-class TestIsCameraPushedTooSoon(TestCase):
+class TestIsCameraPushedTooSoon(SimpleTestCase):
     @patch('apps.consumer.processor.ImageIndex')
     def test_returns_false_when_no_previous_image(self, mock_image_index):
         mock_image_index.objects.filter.return_value.order_by.return_value.first.return_value = None
@@ -238,9 +238,71 @@ class TestIsCameraPushedTooSoon(TestCase):
         import asyncio
 
         async def run_test():
-            return await is_camera_pushed_too_soon('1', '20260309120000000')
+            return await is_camera_pushed_too_soon(
+                '1', '20260309120000000'
+            )
 
         result = asyncio.run(run_test())
+
+        self.assertFalse(result)
+
+    @patch("apps.consumer.processor._get_latest_image")
+    @patch.dict(os.environ, {"SECONDS_BETWEEN_IMAGE_UPLOADS": "60"})
+    def test_five_minute_interval_is_not_too_soon(self, mock_get_latest_image):
+        mock_get_latest_image.return_value = MagicMock(
+            timestamp=datetime(2026, 7, 7, 14, 55, tzinfo=timezone.utc)
+        )
+
+        result = asyncio.run(
+            is_camera_pushed_too_soon("13", "20260707150000000")
+        )
+
+        self.assertFalse(result)
+
+    @patch("apps.consumer.processor._get_latest_image")
+    @patch.dict(os.environ, {"SECONDS_BETWEEN_IMAGE_UPLOADS": "300"})
+    def test_124_second_interval_is_not_too_soon(
+        self, mock_get_latest_image
+    ):
+        mock_get_latest_image.return_value = MagicMock(
+            timestamp=datetime(2026, 12, 24, 17, 41, 12, tzinfo=timezone.utc)
+        )
+
+        result = asyncio.run(
+            is_camera_pushed_too_soon("13", "20261224174316000")
+        )
+
+        self.assertFalse(result)
+
+    @patch("apps.consumer.processor._get_latest_image")
+    @patch.dict(os.environ, {"SECONDS_BETWEEN_IMAGE_UPLOADS": "60"})
+    def test_fractional_interval_under_60_seconds_is_too_soon(
+        self, mock_get_latest_image
+    ):
+        mock_get_latest_image.return_value = MagicMock(
+            timestamp=datetime(
+                2026, 12, 24, 17, 41, 12, 900000, tzinfo=timezone.utc
+            )
+        )
+
+        result = asyncio.run(
+            is_camera_pushed_too_soon("13", "20261224174212000000")
+        )
+
+        self.assertTrue(result)
+
+    @patch("apps.consumer.processor._get_latest_image")
+    @patch.dict(os.environ, {"SECONDS_BETWEEN_IMAGE_UPLOADS": "300"})
+    def test_exactly_60_seconds_is_not_too_soon(self, mock_get_latest_image):
+        mock_get_latest_image.return_value = MagicMock(
+            timestamp=datetime(
+                2026, 12, 24, 17, 41, 12, 900000, tzinfo=timezone.utc
+            )
+        )
+
+        result = asyncio.run(
+            is_camera_pushed_too_soon("13", "20261224174212900000")
+        )
 
         self.assertFalse(result)
 
@@ -702,14 +764,12 @@ class TestProcessMessage(TestCase):
     @patch("apps.consumer.processor.logger")
     @patch("apps.consumer.processor.handle_image_message", new_callable=AsyncMock)
     @patch("apps.consumer.processor.db_retry", side_effect=lambda func: func)
-    @patch("apps.consumer.processor.generate_local_timestamp")
     @patch("apps.consumer.processor.calculate_camera_status")
     @patch("apps.consumer.processor.sync_to_async")
     async def test_process_message_success(
         self,
         mock_sync_to_async,
         mock_calculate_status,
-        mock_generate_local_timestamp,
         mock_db_retry,
         mock_handle_image,
         mock_logger,
@@ -739,7 +799,7 @@ class TestProcessMessage(TestCase):
         mock_handle_image.assert_awaited_once_with(
             "12345",
             b"image",
-            "local_timestamp",
+            "2025-01-01T00:00:00Z",
             True,
         )
 
@@ -1480,7 +1540,7 @@ class TestHandleImageMessage(TestCase):
         await handle_image_message(
             "123",
             b"image",
-            "202607290900000000",
+            "202607291600000000",
             {
                 "mean_interval": 10,
                 "stddev_interval": 5,
@@ -1499,6 +1559,7 @@ class TestHandleImageMessage(TestCase):
         mock_save_drivebc.assert_called_once()
 
         mock_insert.assert_called_once()
+        mock_too_soon.assert_awaited_once_with("123", "202607291600000000")
 
     @patch("apps.consumer.processor.save_original_image_to_pvc")
     @patch("apps.consumer.processor.update_webcam", new_callable=AsyncMock)
@@ -1542,7 +1603,7 @@ class TestHandleImageMessage(TestCase):
             await handle_image_message(
                 "123",
                 b"image",
-                "202607290900000000",
+                "202607291600000000",
                 {
                     "mean_interval": 10,
                     "stddev_interval": 5,
