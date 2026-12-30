@@ -42,7 +42,7 @@ crunchy:
         prometheus.io/scrape: 'true' # enable prometheus scraping so you monitor the cluster in Sysdig
         prometheus.io/port: '9187'
     dataVolumeClaimSpec:
-      storage: 5Gi
+      storage: 7Gi
       storageClassName: netapp-block-standard
       walStorage: 5Gi
 
