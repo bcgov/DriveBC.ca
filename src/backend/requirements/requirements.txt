@@ -9,7 +9,7 @@ drf-recaptcha==4.0.3
 whitenoise==6.12.0
 httpx==0.29.0
 huey==3.5.5
-markdown==3.11.4
+markdown==3.11.5
 psycopg==3.3.11
 redis==8.2.1
 wagtail==8.1.1
